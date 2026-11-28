@@ -273,7 +273,7 @@ export function grantSquadXp(state: GameState, xpAmount: number, events: SimEven
   for (const m of state.squad.members) {
     if (m.hp <= 0 || m.level >= 10) continue;
     m.xp += xpAmount;
-    let needed = m.level * 60;
+    let needed = m.level * 120 + (m.level - 1) * 40;
     while (m.xp >= needed && m.level < 10) {
       m.xp -= needed;
       m.level += 1;
@@ -281,7 +281,7 @@ export function grantSquadXp(state: GameState, xpAmount: number, events: SimEven
       m.hp = Math.min(m.maxHp, m.hp + 15);
       m.attack += 3;
       events.push({ type: 'hero_leveled_up', heroName: m.name, newLevel: m.level });
-      needed = m.level * 60;
+      needed = m.level * 120 + (m.level - 1) * 40;
     }
   }
 }

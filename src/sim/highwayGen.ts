@@ -56,7 +56,13 @@ export function spawnMonster(
 ): MonsterEntity {
   const def = MONSTERS[type];
   const effectiveDiff = state.zone.baseDifficulty + state.zone.tempDifficultyBonus;
-  const scale = 1.35 + (state.clock.day - 1) * 0.25 + effectiveDiff * 0.28;
+  const bossTierHpScale = def.isBoss
+    ? 1 + state.stats.bossesKilled * 0.45 + (state.vehicle.chassisLevel - 1) * 0.25
+    : 1;
+  const bossTierDmgScale = def.isBoss
+    ? 1 + state.stats.bossesKilled * 0.28 + (state.vehicle.chassisLevel - 1) * 0.16
+    : 1;
+  const scale = (1.35 + (state.clock.day - 1) * 0.25 + effectiveDiff * 0.28) * bossTierHpScale;
   const maxHp = Math.round(def.baseHp * scale);
   const entity: MonsterEntity = {
     id: state.nextEntityId++,
@@ -68,7 +74,11 @@ export function spawnMonster(
     hp: maxHp,
     maxHp,
     speed: def.baseSpeed,
-    damage: Math.round(def.baseDamage * (1.25 + (state.clock.day - 1) * 0.16 + effectiveDiff * 0.18)),
+    damage: Math.round(
+      def.baseDamage *
+        (1.25 + (state.clock.day - 1) * 0.16 + effectiveDiff * 0.18) *
+        bossTierDmgScale,
+    ),
     attackCooldownSec: 0.45,
   };
   state.monsters.push(entity);

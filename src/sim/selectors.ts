@@ -128,7 +128,7 @@ export function getHudViewModel(state: GameState) {
     alertBanner = `🔋 PIN YẾU (${energyPctNow}%)! Bấm ⚡ nạp Pin hoặc bật ⚙ Máy Phát [G]!`;
   } else if (state.weather.activeDisaster !== 'none') {
     const d = DISASTERS[state.weather.activeDisaster];
-    alertBanner = `⚠ ${d.name} (${Math.ceil(state.weather.disasterRemainingSec)}s)`;
+    alertBanner = `⛈ ${d.name} (${Math.ceil(state.weather.disasterRemainingSec)}s) · 🔒 KHÔNG THỂ RỜI XE LỤC SOÁT`;
   } else if (state.weather.upcomingDisaster !== 'none') {
     const d = DISASTERS[state.weather.upcomingDisaster];
     alertBanner = `⏳ Sắp có ${d.name} (${Math.ceil(state.weather.warningRemainingSec)}s)`;

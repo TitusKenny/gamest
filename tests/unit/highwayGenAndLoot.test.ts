@@ -118,12 +118,36 @@ describe('Highway Generation, Chest Loot & Vitals', () => {
     expect(getMissionQuickAction(g)).toBeNull();
 
     // Grant wood_plank + scrap_metal for rebalanced NV1 -> quick action appears immediately and executes NV1!
-    g.inventory.slots.push({ itemId: 'wood_plank', quantity: 10 });
-    g.inventory.slots.push({ itemId: 'scrap_metal', quantity: 10 });
+    g.inventory.slots.push({ itemId: 'wood_plank', quantity: 16 });
+    g.inventory.slots.push({ itemId: 'scrap_metal', quantity: 16 });
     const qa = getMissionQuickAction(g);
     expect(qa).not.toBeNull();
     const res = dispatchAction(g, qa!.action);
     expect(g.completedMissionIds).toContain('m1_upgrade_cabin');
     expect(res.events.some((e) => e.type === 'chest_opened')).toBe(true);
+  });
+
+  it('blocks leaving the vehicle to loot chests, enter maps, or emergency scavenge during an Extreme Disaster', () => {
+    const g = createNewGame(92);
+    g.weather.activeDisaster = 'extreme_blizzard';
+    g.weather.disasterRemainingSec = 30;
+    g.entities = [
+      { id: 950, kind: 'chest', subType: 'gold', worldX: 5, lane: -1, consumed: false },
+    ];
+    stepSimulation(g, IDLE, 1 / 60);
+    expect(g.stats.chestsOpened).toBe(0);
+
+    // Mini-map is also blocked and rescheduled instead of entered
+    g.entities = [
+      { id: 951, kind: 'minimap', subType: 'combat_tunnel', worldX: g.distanceMeters + 4, lane: -1, consumed: false },
+    ];
+    stepSimulation(g, IDLE, 1 / 60);
+    expect(g.mode).toBe('driving');
+    expect(g.activeMiniMap).toBeNull();
+
+    // Emergency scavenge on foot is also blocked while disaster is active
+    g.vehicle.fuel = 0;
+    dispatchAction(g, { type: 'EMERGENCY_SCAVENGE' });
+    expect(g.vehicle.fuel).toBe(0);
   });
 });

@@ -357,7 +357,38 @@ export function stepSimulation(
       pushLog(state, `Va chạm chướng ngại vật! Xe mất ${dmg} Độ bền.`, 'warn');
     }
 
-    // AUTO-COLLECT Supply Chests & AUTO-OPEN Landmark Encounters (no E key or lane switch required!)
+    // EXTREME DISASTER LOCKDOWN: Cannot leave the vehicle to scavenge, siphon, charge, or explore while a disaster is active!
+    const activeDisaster = state.weather.activeDisaster;
+    if (
+      activeDisaster !== 'none' &&
+      dist <= 10 &&
+      (ent.kind === 'chest' ||
+        ent.kind === 'wreck_siphon' ||
+        ent.kind === 'power_node' ||
+        ent.kind === 'encounter' ||
+        ent.kind === 'minimap')
+    ) {
+      ent.consumed = true;
+      const disName = DISASTERS[activeDisaster].name;
+      if (ent.kind === 'minimap') {
+        // Reschedule the 3km Map right after the disaster passes so it isn't permanently lost
+        state.nextMiniMapDistance = Math.min(state.nextMiniMapDistance, state.distanceMeters + 450);
+        pushLog(
+          state,
+          `⛈ ${disName}! Không thể rời xe vào Bản Đồ lúc này — Bản đồ mới sẽ xuất hiện sau khi thiên tai kết thúc.`,
+          'warn',
+        );
+      } else {
+        pushLog(
+          state,
+          `⛈ ${disName}! Không thể ra khỏi xe lục soát nguyên liệu ven đường — Hãy đợi hết thiên tai!`,
+          'warn',
+        );
+      }
+      break;
+    }
+
+    // AUTO-COLLECT Supply Chests & AUTO-OPEN Landmark Encounters (only when weather allows leaving the vehicle!)
     if (dist <= 10 && ent.kind === 'chest') {
       ent.consumed = true;
       const tier = ent.subType as ChestTier;
@@ -608,6 +639,15 @@ export function dispatchAction(state: GameState, action: PlayerAction): SimStepR
       break;
     }
     case 'EMERGENCY_SCAVENGE': {
+      if (state.weather.activeDisaster !== 'none') {
+        const disName = DISASTERS[state.weather.activeDisaster].name;
+        pushLog(
+          state,
+          `🔒 Không thể rời xe tìm nguyên liệu trong lúc ${disName}! Hãy bật Khiên [K] và đợi hết thiên tai (${Math.ceil(state.weather.disasterRemainingSec)}s).`,
+          'danger',
+        );
+        break;
+      }
       if (state.vehicle.fuel > 0 && state.vehicle.durability > 0) {
         pushLog(state, 'Chỉ cần tìm xăng/sửa khẩn cấp khi xe hết xăng hoặc hỏng giữa đường.', 'info');
       } else {
