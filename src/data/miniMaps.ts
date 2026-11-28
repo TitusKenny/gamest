@@ -1,4 +1,159 @@
-import type { ChestTier, ItemStack, MiniMapKind } from '../sim/types';
+import type { ChestTier, ItemStack, MiniMapKind, MiniMapRarity, ZoneDifficultyTier } from '../sim/types';
+
+export interface MiniMapRarityDef {
+  id: MiniMapRarity;
+  label: string;
+  color: string;
+  gridCols: number;
+  gridRows: number;
+  rooms: number;
+  timeLimitSec: number;
+  difficultyMultiplier: number;
+  rewardMultiplier: number;
+  ambushBonus: number;
+  gearChestTier: ChestTier;
+  gearRolls: number;
+  bonusBlueprintQty: number;
+}
+
+export const MINI_MAP_RARITIES: Record<MiniMapRarity, MiniMapRarityDef> = {
+  common: {
+    id: 'common',
+    label: 'Thường',
+    color: '#b8c4d9',
+    gridCols: 6,
+    gridRows: 4,
+    rooms: 4,
+    timeLimitSec: 85,
+    difficultyMultiplier: 1.0,
+    rewardMultiplier: 1.4,
+    ambushBonus: 0,
+    gearChestTier: 'wood',
+    gearRolls: 1,
+    bonusBlueprintQty: 0,
+  },
+  rare: {
+    id: 'rare',
+    label: 'Hiếm',
+    color: '#3da8e8',
+    gridCols: 6,
+    gridRows: 5,
+    rooms: 5,
+    timeLimitSec: 100,
+    difficultyMultiplier: 1.3,
+    rewardMultiplier: 2.0,
+    ambushBonus: 0.05,
+    gearChestTier: 'iron',
+    gearRolls: 1,
+    bonusBlueprintQty: 0,
+  },
+  super_rare: {
+    id: 'super_rare',
+    label: 'Siêu Hiếm',
+    color: '#2ee6a6',
+    gridCols: 7,
+    gridRows: 5,
+    rooms: 6,
+    timeLimitSec: 115,
+    difficultyMultiplier: 1.65,
+    rewardMultiplier: 2.8,
+    ambushBonus: 0.1,
+    gearChestTier: 'iron',
+    gearRolls: 1,
+    bonusBlueprintQty: 1,
+  },
+  epic: {
+    id: 'epic',
+    label: 'Sử Thi',
+    color: '#b565f2',
+    gridCols: 7,
+    gridRows: 5,
+    rooms: 7,
+    timeLimitSec: 130,
+    difficultyMultiplier: 2.1,
+    rewardMultiplier: 3.8,
+    ambushBonus: 0.15,
+    gearChestTier: 'silver',
+    gearRolls: 1,
+    bonusBlueprintQty: 1,
+  },
+  legendary: {
+    id: 'legendary',
+    label: 'Huyền Thoại',
+    color: '#ffae2b',
+    gridCols: 8,
+    gridRows: 5,
+    rooms: 8,
+    timeLimitSec: 150,
+    difficultyMultiplier: 2.7,
+    rewardMultiplier: 5.2,
+    ambushBonus: 0.2,
+    gearChestTier: 'gold',
+    gearRolls: 1,
+    bonusBlueprintQty: 2,
+  },
+  mythic: {
+    id: 'mythic',
+    label: 'Truyền Thuyết',
+    color: '#ff3b6b',
+    gridCols: 8,
+    gridRows: 6,
+    rooms: 10,
+    timeLimitSec: 180,
+    difficultyMultiplier: 3.5,
+    rewardMultiplier: 7.5,
+    ambushBonus: 0.25,
+    gearChestTier: 'gold',
+    gearRolls: 2,
+    bonusBlueprintQty: 3,
+  },
+};
+
+export const MINI_MAP_RARITY_ORDER: MiniMapRarity[] = [
+  'common',
+  'rare',
+  'super_rare',
+  'epic',
+  'legendary',
+  'mythic',
+];
+
+export function getMiniMapRarityWeights(
+  tier: ZoneDifficultyTier | null,
+  baseDifficulty: number,
+): Record<MiniMapRarity, number> {
+  // Base decreasing probabilities; harder route choices strongly shift odds toward Epic / Legendary / Mythic!
+  const diffShift = Math.min(12, baseDifficulty * 1.5);
+  if (tier === 'hard') {
+    return {
+      common: Math.max(6, 12 - diffShift * 0.4),
+      rare: 22,
+      super_rare: 24,
+      epic: 22 + diffShift * 0.2,
+      legendary: 14 + diffShift * 0.15,
+      mythic: 6 + diffShift * 0.1,
+    };
+  }
+  if (tier === 'medium') {
+    return {
+      common: Math.max(16, 28 - diffShift * 0.5),
+      rare: 30,
+      super_rare: 21,
+      epic: 12.5 + diffShift * 0.25,
+      legendary: 6.5 + diffShift * 0.15,
+      mythic: 2.0 + diffShift * 0.08,
+    };
+  }
+  // Default highway or Easy route: strictly decreasing from Thường -> Truyền Thuyết
+  return {
+    common: Math.max(34, 48 - diffShift * 0.6),
+    rare: 26,
+    super_rare: 14 + diffShift * 0.25,
+    epic: 7.5 + diffShift * 0.2,
+    legendary: 3.5 + diffShift * 0.1,
+    mythic: 1.0 + diffShift * 0.05,
+  };
+}
 
 export interface MiniMapOptionDef {
   id: string;

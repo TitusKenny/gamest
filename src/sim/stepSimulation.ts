@@ -152,7 +152,7 @@ export function stepSimulation(
     state.zone.tempDifficultyBonus = 0;
     state.zone.rewardMultiplier = 1.0;
     state.zone.baseDifficulty += 1;
-    state.zone.nextForkDistance = state.distanceMeters + 600;
+    state.zone.nextForkDistance = state.distanceMeters + 1500;
     pushLog(
       state,
       `🏁 Vượt qua ${finishedDef.name}! Thưởng: ${bonusNames.join(', ')}. Trở về Cao tốc (Độ khó gốc -> ${state.zone.baseDifficulty}).`,

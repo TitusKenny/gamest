@@ -138,10 +138,11 @@ export function getHudViewModel(state: GameState) {
 
   const zoneDef = ZONE_DEFS[state.zone.activeZone];
   const totalDiff = state.zone.baseDifficulty + state.zone.tempDifficultyBonus;
+  const distToMapKm = Math.max(0, (state.nextMiniMapDistance - state.distanceMeters) / 1000).toFixed(1);
   const zoneText =
     state.zone.activeZone === 'highway_default'
-      ? `${zoneDef.shortName} · Khó: ${totalDiff} · Ngã rẽ: ${Math.max(0, Math.ceil(state.zone.nextForkDistance - state.distanceMeters))}m`
-      : `${zoneDef.shortName} · Khó: ${totalDiff} · x${state.zone.rewardMultiplier} · Còn ${Math.max(0, Math.ceil(state.zone.zoneEndDistance - state.distanceMeters))}m`;
+      ? `${zoneDef.shortName} · Khó: ${totalDiff} · Ngã rẽ: ${Math.max(0, Math.ceil(state.zone.nextForkDistance - state.distanceMeters))}m · 🗺 Map: ${distToMapKm}km`
+      : `${zoneDef.shortName} · Khó: ${totalDiff} · x${state.zone.rewardMultiplier} · Còn ${Math.max(0, Math.ceil(state.zone.zoneEndDistance - state.distanceMeters))}m · 🗺 Map: ${distToMapKm}km`;
 
   const partStatuses = getPartUpgradeStatuses(state);
   const canUpgradeAnyPart = partStatuses.some((p) => p.canUpgrade);

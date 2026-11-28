@@ -124,12 +124,21 @@ export class SaveRepository {
 
     const restoredState: GameState = {
       ...obj.state,
+      nextMiniMapDistance:
+        typeof obj.state.nextMiniMapDistance === 'number'
+          ? obj.state.nextMiniMapDistance
+          : Math.floor(obj.state.distanceMeters) + 3000,
       inventory: { slots: compactedSlots },
       gearBag: Array.isArray(obj.state.gearBag) ? obj.state.gearBag : [],
       completedMissionIds: Array.isArray(obj.state.completedMissionIds)
         ? obj.state.completedMissionIds
         : [],
-      activeMiniMap: obj.state.activeMiniMap ?? null,
+      activeMiniMap: obj.state.activeMiniMap
+        ? {
+            ...obj.state.activeMiniMap,
+            rarity: obj.state.activeMiniMap.rarity ?? 'common',
+          }
+        : null,
       vehicle: {
         ...obj.state.vehicle,
         generatorOn: Boolean(obj.state.vehicle.generatorOn),

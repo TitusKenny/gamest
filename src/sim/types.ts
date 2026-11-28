@@ -27,6 +27,14 @@ export interface ZoneState {
 
 export type MiniMapKind = 'combat' | 'horror' | 'puzzle' | 'scavenge';
 
+export type MiniMapRarity =
+  | 'common'
+  | 'rare'
+  | 'super_rare'
+  | 'epic'
+  | 'legendary'
+  | 'mythic';
+
 export interface MiniMapGridNode {
   x: number;
   y: number;
@@ -37,6 +45,7 @@ export interface MiniMapGridNode {
 
 export interface ActiveMiniMapState {
   miniMapId: string;
+  rarity: MiniMapRarity;
   entered: boolean; // false = entry choice prompt, true = inside grid
   gridCols: number;
   gridRows: number;
@@ -275,6 +284,7 @@ export interface GameState {
   lastMilestoneKm: number;
   nextEntityId: number;
   nextSpawnDistance: number;
+  nextMiniMapDistance: number;
   nextWaveDistance: number;
   nextBossDistance: number;
   waveWarningSec: number;

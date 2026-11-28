@@ -38,9 +38,9 @@ function pickChestTier(state: GameState): ChestTier {
   const [nextRng, r] = nextRandom(state.rngState);
   state.rngState = nextRng;
 
-  const goldThreshold = 0.04 + rareBonus * 0.1 + dayFactor * 0.2;
-  const silverThreshold = goldThreshold + 0.14 + rareBonus * 0.18 + dayFactor * 0.3;
-  const ironThreshold = silverThreshold + 0.32;
+  const goldThreshold = 0.025 + rareBonus * 0.08 + dayFactor * 0.14;
+  const silverThreshold = goldThreshold + 0.1 + rareBonus * 0.15 + dayFactor * 0.24;
+  const ironThreshold = silverThreshold + 0.28;
 
   if (r < goldThreshold) return 'gold';
   if (r < silverThreshold) return 'silver';
@@ -56,7 +56,7 @@ export function spawnMonster(
 ): MonsterEntity {
   const def = MONSTERS[type];
   const effectiveDiff = state.zone.baseDifficulty + state.zone.tempDifficultyBonus;
-  const scale = 1.2 + (state.clock.day - 1) * 0.22 + effectiveDiff * 0.24;
+  const scale = 1.35 + (state.clock.day - 1) * 0.25 + effectiveDiff * 0.28;
   const maxHp = Math.round(def.baseHp * scale);
   const entity: MonsterEntity = {
     id: state.nextEntityId++,
@@ -68,7 +68,7 @@ export function spawnMonster(
     hp: maxHp,
     maxHp,
     speed: def.baseSpeed,
-    damage: Math.round(def.baseDamage * (1.15 + (state.clock.day - 1) * 0.14 + effectiveDiff * 0.16)),
+    damage: Math.round(def.baseDamage * (1.25 + (state.clock.day - 1) * 0.16 + effectiveDiff * 0.18)),
     attackCooldownSec: 0.45,
   };
   state.monsters.push(entity);
@@ -92,16 +92,16 @@ export function spawnMonsterWave(state: GameState, count: number, events: SimEve
 export function updateHighwayGeneration(state: GameState, events: SimEvent[]): void {
   const horizon = state.distanceMeters + SPAWN_AHEAD_METERS;
 
-  // Periodic roadside chests, obstacles, and spaced-out encounters/mini-maps
+  // Periodic roadside chests (scarcer!), obstacles, and rare encounters
   while (state.nextSpawnDistance < horizon) {
-    const [r1, step] = randomInt(state.rngState, 55, 90);
+    const [r1, step] = randomInt(state.rngState, 75, 125);
     const [r2, roll] = nextRandom(r1);
     state.rngState = r2;
 
     const spawnX = state.nextSpawnDistance;
 
-    if (roll < 0.4) {
-      // Supply Chest on upper roadside shoulder (-1)
+    if (roll < 0.22) {
+      // Supply Chest on upper roadside shoulder (-1) — scarcer for real survival tension!
       const tier = pickChestTier(state);
       state.entities.push({
         id: state.nextEntityId++,
@@ -111,8 +111,8 @@ export function updateHighwayGeneration(state: GameState, events: SimEvent[]): v
         lane: -1,
         consumed: false,
       });
-    } else if (roll < 0.54) {
-      // Roadside Abandoned Car Wreck for siphoning fuel directly!
+    } else if (roll < 0.36) {
+      // Roadside Abandoned Car Wreck for siphoning fuel directly
       state.entities.push({
         id: state.nextEntityId++,
         kind: 'wreck_siphon',
@@ -121,8 +121,8 @@ export function updateHighwayGeneration(state: GameState, events: SimEvent[]): v
         lane: -1,
         consumed: false,
       });
-    } else if (roll < 0.64) {
-      // Roadside Power / Charging Station for recharging Energy (day & night!)
+    } else if (roll < 0.46) {
+      // Roadside Power / Charging Station for recharging Energy
       state.entities.push({
         id: state.nextEntityId++,
         kind: 'power_node',
@@ -131,7 +131,7 @@ export function updateHighwayGeneration(state: GameState, events: SimEvent[]): v
         lane: -1,
         consumed: false,
       });
-    } else if (roll < 0.93) {
+    } else if (roll < 0.975) {
       // Road Obstacle in one of 3 lanes
       const obstacles: ObstacleType[] = ['wreck', 'pothole', 'barricade'];
       const [r3, obsIdx] = randomInt(state.rngState, 0, obstacles.length - 1);
@@ -146,37 +146,11 @@ export function updateHighwayGeneration(state: GameState, events: SimEvent[]): v
         consumed: false,
       });
     } else {
-      // Avoid back-to-back special events if an encounter or mini-map is already on the road
+      // Road Encounter / Kỳ Ngộ (2.5% chance, never back-to-back)
       const hasActiveSpecial = state.entities.some(
         (e) => !e.consumed && (e.kind === 'encounter' || e.kind === 'minimap'),
       );
-      if (hasActiveSpecial) {
-        const obstacles: ObstacleType[] = ['wreck', 'pothole', 'barricade'];
-        const [r3, obsIdx] = randomInt(state.rngState, 0, obstacles.length - 1);
-        const [r4, laneNum] = randomInt(r3, 0, 2);
-        state.rngState = r4;
-        state.entities.push({
-          id: state.nextEntityId++,
-          kind: 'obstacle',
-          subType: obstacles[obsIdx],
-          worldX: spawnX,
-          lane: laneNum as 0 | 1 | 2,
-          consumed: false,
-        });
-      } else if (roll < 0.97) {
-        // Multi-stage Mini-Map Dungeon (4% chance)
-        const [r3, mmIdx] = randomInt(state.rngState, 0, MINI_MAP_IDS.length - 1);
-        state.rngState = r3;
-        state.entities.push({
-          id: state.nextEntityId++,
-          kind: 'minimap',
-          subType: MINI_MAP_IDS[mmIdx],
-          worldX: spawnX,
-          lane: -1,
-          consumed: false,
-        });
-      } else {
-        // Road Encounter / Kỳ Ngộ (3% chance — rare & spaced out)
+      if (!hasActiveSpecial) {
         const validIds = ENCOUNTER_IDS.filter((id) => ENCOUNTERS[id].minDay <= state.clock.day);
         const [r3, encIdx] = randomInt(state.rngState, 0, validIds.length - 1);
         state.rngState = r3;
@@ -192,6 +166,22 @@ export function updateHighwayGeneration(state: GameState, events: SimEvent[]): v
     }
 
     state.nextSpawnDistance += step;
+  }
+
+  // Dedicated ~3km Mini-Map Landmark schedule (big, multi-tier rarity maps every ~3 km!)
+  if (horizon >= state.nextMiniMapDistance) {
+    const [rMm, mmIdx] = randomInt(state.rngState, 0, MINI_MAP_IDS.length - 1);
+    const [rGap, nextGap] = randomInt(rMm, 2800, 3400);
+    state.rngState = rGap;
+    state.entities.push({
+      id: state.nextEntityId++,
+      kind: 'minimap',
+      subType: MINI_MAP_IDS[mmIdx],
+      worldX: state.nextMiniMapDistance,
+      lane: -1,
+      consumed: false,
+    });
+    state.nextMiniMapDistance += nextGap;
   }
 
   // Periodic Monster Attack Waves ("lâu lâu sẽ có quái vật tấn công")

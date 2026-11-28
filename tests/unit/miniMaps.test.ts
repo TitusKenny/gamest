@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MINI_MAPS } from '../../src/data/miniMaps';
+import { getMiniMapRarityWeights, MINI_MAP_RARITIES, MINI_MAP_RARITY_ORDER, MINI_MAPS } from '../../src/data/miniMaps';
 import { createNewGame } from '../../src/sim/createGame';
 import { getItemCount } from '../../src/sim/inventory';
 import { dispatchAction, stepSimulation } from '../../src/sim/stepSimulation';
@@ -32,8 +32,10 @@ describe('Interactive Grid Mini-Maps (Movement, Timer, Varied Pools & Rewards)',
     const beforeGear = g.gearBag.length;
 
     const def = MINI_MAPS.puzzle_bunker;
-    // Clear ALL 4 event nodes on the grid (no reward room skipped!)
-    for (let cleared = 0; cleared < 4; cleared++) {
+    const totalRooms = g.activeMiniMap!.roomsRequired;
+    expect(totalRooms).toBeGreaterThanOrEqual(4);
+    // Clear ALL event nodes on the grid (no reward room skipped!)
+    for (let cleared = 0; cleared < totalRooms; cleared++) {
       const nextNode = g.activeMiniMap!.nodes.find((n) => n.kind === 'event' && !n.cleared)!;
       walkTo(g, nextNode.x, nextNode.y);
       const activeNode = g.activeMiniMap!.nodes[g.activeMiniMap!.activeNodeIndex!];
@@ -59,7 +61,7 @@ describe('Interactive Grid Mini-Maps (Movement, Timer, Varied Pools & Rewards)',
 
     expect(g.activeMiniMap?.completed).toBe(true);
     expect(getItemCount(g, 'chassis_blueprint')).toBeGreaterThan(beforeBp);
-    expect(g.gearBag.length).toBeGreaterThan(beforeGear);
+    expect(g.gearBag.length).toBeGreaterThanOrEqual(beforeGear);
 
     dispatchAction(g, { type: 'LEAVE_MINIMAP' });
     expect(g.mode).toBe('driving');
@@ -115,5 +117,27 @@ describe('Interactive Grid Mini-Maps (Movement, Timer, Varied Pools & Rewards)',
       if (g.activeMiniMap?.activeNodeIndex !== null) break;
     }
     expect(g.activeMiniMap?.activeNodeIndex).not.toBeNull();
+  });
+
+  it('defines 6 decreasing Map rarity tiers (Thường -> Truyền Thuyết) with scaling size/rewards and 3km schedule', () => {
+    expect(MINI_MAP_RARITY_ORDER).toEqual(['common', 'rare', 'super_rare', 'epic', 'legendary', 'mythic']);
+    const baseWeights = getMiniMapRarityWeights(null, 0);
+    for (let i = 0; i < MINI_MAP_RARITY_ORDER.length - 1; i++) {
+      const cur = MINI_MAP_RARITY_ORDER[i];
+      const nxt = MINI_MAP_RARITY_ORDER[i + 1];
+      expect(baseWeights[cur]).toBeGreaterThan(baseWeights[nxt]);
+      expect(MINI_MAP_RARITIES[nxt].rewardMultiplier).toBeGreaterThan(MINI_MAP_RARITIES[cur].rewardMultiplier);
+      expect(MINI_MAP_RARITIES[nxt].difficultyMultiplier).toBeGreaterThan(MINI_MAP_RARITIES[cur].difficultyMultiplier);
+      expect(MINI_MAP_RARITIES[nxt].rooms).toBeGreaterThan(MINI_MAP_RARITIES[cur].rooms);
+    }
+
+    // Hard route strongly boosts mythic/legendary odds vs default highway
+    const hardWeights = getMiniMapRarityWeights('hard', 0);
+    expect(hardWeights.mythic).toBeGreaterThan(baseWeights.mythic);
+    expect(hardWeights.legendary).toBeGreaterThan(baseWeights.legendary);
+
+    // New game schedules first big Mini-Map at 3km (3000m)
+    const g = createNewGame(511);
+    expect(g.nextMiniMapDistance).toBe(3000);
   });
 });

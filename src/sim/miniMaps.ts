@@ -1,10 +1,29 @@
 import { rollGearForChest } from '../data/equipment';
-import { MINI_MAPS } from '../data/miniMaps';
+import {
+  getMiniMapRarityWeights,
+  MINI_MAP_RARITIES,
+  MINI_MAP_RARITY_ORDER,
+  MINI_MAPS,
+} from '../data/miniMaps';
 import { collectLootItem } from './inventory';
 import { nextRandom, randomInt } from './prng';
 import { getHeroEffectiveStats, grantSquadXp } from './squad';
-import type { GameState, MiniMapGridNode, SimEvent } from './types';
+import type { GameState, MiniMapGridNode, MiniMapRarity, SimEvent } from './types';
 import { getEffectiveVehicleStats } from './vehicleStats';
+
+export function rollMiniMapRarity(state: GameState): MiniMapRarity {
+  const weights = getMiniMapRarityWeights(state.zone.activeTier, state.zone.baseDifficulty);
+  const total = MINI_MAP_RARITY_ORDER.reduce((sum, r) => sum + weights[r], 0);
+  const [nextRng, roll] = nextRandom(state.rngState);
+  state.rngState = nextRng;
+  let acc = 0;
+  const target = roll * total;
+  for (const rarity of MINI_MAP_RARITY_ORDER) {
+    acc += weights[rarity];
+    if (target <= acc) return rarity;
+  }
+  return 'common';
+}
 
 export function getSquadCombatPower(state: GameState): number {
   let power = state.vehicle.parts.roofTurret * 8;
@@ -16,15 +35,23 @@ export function getSquadCombatPower(state: GameState): number {
   return power;
 }
 
-function buildMiniMapNodes(state: GameState, miniMapId: string): MiniMapGridNode[] {
+function buildMiniMapNodes(
+  state: GameState,
+  miniMapId: string,
+  rarity: MiniMapRarity,
+): MiniMapGridNode[] {
   const def = MINI_MAPS[miniMapId];
-  const cols = 5;
-  const rows = 4;
-  // Build candidate cells excluding start (0,1) and exit (4,2)
+  const rDef = MINI_MAP_RARITIES[rarity];
+  const cols = rDef.gridCols;
+  const rows = rDef.gridRows;
+  const startY = Math.floor(rows / 2) - 1;
+  const exitY = Math.min(rows - 1, Math.floor(rows / 2));
+
+  // Build candidate cells excluding start (0, startY) and exit (cols-1, exitY)
   const cells: Array<{ x: number; y: number }> = [];
   for (let y = 0; y < rows; y++) {
     for (let x = 0; x < cols; x++) {
-      if ((x === 0 && y === 1) || (x === cols - 1 && y === 2)) continue;
+      if ((x === 0 && y === startY) || (x === cols - 1 && y === exitY)) continue;
       cells.push({ x, y });
     }
   }
@@ -42,20 +69,20 @@ function buildMiniMapNodes(state: GameState, miniMapId: string): MiniMapGridNode
     [cells[i], cells[j]] = [cells[j], cells[i]];
   }
 
-  const count = Math.min(def.roomsToSpawn, stageIndices.length, cells.length);
+  const count = Math.min(rDef.rooms, cells.length);
   const nodes: MiniMapGridNode[] = [];
   for (let i = 0; i < count; i++) {
     nodes.push({
       x: cells[i].x,
       y: cells[i].y,
       kind: 'event',
-      stageIndex: stageIndices[i],
+      stageIndex: stageIndices[i % stageIndices.length],
       cleared: false,
     });
   }
   nodes.push({
     x: cols - 1,
-    y: 2,
+    y: exitY,
     kind: 'exit',
     stageIndex: -1,
     cleared: false,
@@ -66,21 +93,26 @@ function buildMiniMapNodes(state: GameState, miniMapId: string): MiniMapGridNode
 export function startMiniMapOffer(state: GameState, miniMapId: string, events: SimEvent[]): void {
   const def = MINI_MAPS[miniMapId];
   if (!def) return;
+  const rarity = rollMiniMapRarity(state);
+  const rDef = MINI_MAP_RARITIES[rarity];
+  const startY = Math.floor(rDef.gridRows / 2) - 1;
+
   state.mode = 'minimap';
   state.vehicle.speed = 0;
   state.activeMiniMap = {
     miniMapId,
+    rarity,
     entered: false,
-    gridCols: 5,
-    gridRows: 4,
+    gridCols: rDef.gridCols,
+    gridRows: rDef.gridRows,
     playerX: 0,
-    playerY: 1,
-    timeRemainingSec: def.timeLimitSec,
+    playerY: Math.max(0, startY),
+    timeRemainingSec: rDef.timeLimitSec,
     autoMoveCooldownSec: 0.45,
-    nodes: buildMiniMapNodes(state, miniMapId),
+    nodes: buildMiniMapNodes(state, miniMapId, rarity),
     activeNodeIndex: null,
     roomsCleared: 0,
-    roomsRequired: def.roomsRequired,
+    roomsRequired: rDef.rooms,
     completed: false,
     lastResultText: '',
     lastResultTone: 'info',
@@ -101,32 +133,48 @@ function finishMiniMapSuccess(state: GameState, events: SimEvent[]): void {
   const active = state.activeMiniMap;
   if (!active) return;
   const def = MINI_MAPS[active.miniMapId];
+  const rDef = MINI_MAP_RARITIES[active.rarity ?? 'common'];
   active.completed = true;
   active.activeNodeIndex = null;
 
-  for (const item of def.rewardItems) {
+  const scaledRewards = def.rewardItems.map((item) => ({
+    itemId: item.itemId,
+    quantity: Math.max(1, Math.round(item.quantity * rDef.rewardMultiplier)),
+  }));
+  for (const item of scaledRewards) {
     const label = collectLootItem(state, item.itemId, item.quantity, 0.78);
     if (label) {
       active.earnedSummary.push(label);
     }
   }
-  // Direct vehicle & squad status replenishment on Mini-Map completion
-  const vStats = getEffectiveVehicleStats(state.vehicle, state.squad);
-  state.vehicle.fuel = Math.min(vStats.maxFuel, state.vehicle.fuel + 20);
-  state.vehicle.energy = Math.min(vStats.maxEnergy, state.vehicle.energy + 18);
-  state.squad.hunger = Math.min(100, state.squad.hunger + 18);
-  state.squad.thirst = Math.min(100, state.squad.thirst + 20);
-  state.squad.warmth = Math.min(100, state.squad.warmth + 15);
-  active.earnedSummary.push('+20 Xăng/+18⚡/+20 Nước/Đói');
-  const [nextRng, gearDef] = rollGearForChest(state.rngState, def.rewardGearChestTier);
-  state.rngState = nextRng;
-  if (gearDef) {
-    state.gearBag.push({ uid: `gear_${state.nextEntityId++}`, defId: gearDef.id });
-    active.earnedSummary.push(`⚔ ${gearDef.name}`);
+  if (rDef.bonusBlueprintQty > 0) {
+    const bpLabel = collectLootItem(state, 'chassis_blueprint', rDef.bonusBlueprintQty, 1.0);
+    if (bpLabel) active.earnedSummary.push(bpLabel);
   }
-  grantSquadXp(state, def.rewardXp, events);
+  // Direct vehicle & squad status replenishment on Mini-Map completion (scales with map tier)
+  const vStats = getEffectiveVehicleStats(state.vehicle, state.squad);
+  const statusScale = Math.min(2.2, 1 + (rDef.rewardMultiplier - 1) * 0.25);
+  const fuelGain = Math.round(22 * statusScale);
+  const energyGain = Math.round(20 * statusScale);
+  state.vehicle.fuel = Math.min(vStats.maxFuel, state.vehicle.fuel + fuelGain);
+  state.vehicle.energy = Math.min(vStats.maxEnergy, state.vehicle.energy + energyGain);
+  state.squad.hunger = Math.min(100, state.squad.hunger + Math.round(18 * statusScale));
+  state.squad.thirst = Math.min(100, state.squad.thirst + Math.round(20 * statusScale));
+  state.squad.warmth = Math.min(100, state.squad.warmth + Math.round(15 * statusScale));
+  active.earnedSummary.push(`+${fuelGain} Xăng/+${energyGain}⚡/Hồi trạng thái`);
+
+  for (let i = 0; i < rDef.gearRolls; i++) {
+    const [nextRng, gearDef] = rollGearForChest(state.rngState, rDef.gearChestTier);
+    state.rngState = nextRng;
+    if (gearDef) {
+      state.gearBag.push({ uid: `gear_${state.nextEntityId++}`, defId: gearDef.id });
+      active.earnedSummary.push(`⚔ ${gearDef.name}`);
+    }
+  }
+  const scaledXp = Math.round(def.rewardXp * rDef.rewardMultiplier);
+  grantSquadXp(state, scaledXp, events);
   state.stats.encountersResolved += 1;
-  events.push({ type: 'chest_opened', tier: def.rewardGearChestTier, items: def.rewardItems });
+  events.push({ type: 'chest_opened', tier: rDef.gearChestTier, items: scaledRewards });
 }
 
 export function moveInMiniMap(
@@ -237,15 +285,18 @@ export function resolveMiniMapChoice(
     state.vehicle.energy = Math.max(0, state.vehicle.energy - opt.energyCost);
   }
 
+  const rDef = MINI_MAP_RARITIES[active.rarity ?? 'common'];
   let succeeded = true;
   if (opt.isPuzzleCorrect === false) {
     succeeded = false;
   } else if (opt.combatMinPower !== undefined) {
-    succeeded = getSquadCombatPower(state) >= opt.combatMinPower;
+    const reqPower = Math.round(opt.combatMinPower * rDef.difficultyMultiplier);
+    succeeded = getSquadCombatPower(state) >= reqPower;
   } else if (opt.ambushChance && opt.ambushChance > 0) {
     const [nextRng, roll] = nextRandom(state.rngState);
     state.rngState = nextRng;
-    if (roll < opt.ambushChance) {
+    const scaledAmbush = Math.min(0.85, opt.ambushChance + rDef.ambushBonus);
+    if (roll < scaledAmbush) {
       succeeded = false;
     }
   }
@@ -255,7 +306,8 @@ export function resolveMiniMapChoice(
 
   if (opt.stageBonusItems && (succeeded || opt.ambushChance)) {
     for (const item of opt.stageBonusItems) {
-      const label = collectLootItem(state, item.itemId, item.quantity, 0.78);
+      const scaledQty = Math.max(1, Math.round(item.quantity * rDef.rewardMultiplier));
+      const label = collectLootItem(state, item.itemId, scaledQty, 0.78);
       if (label) {
         active.earnedSummary.push(label);
       }
@@ -265,7 +317,7 @@ export function resolveMiniMapChoice(
   if (!succeeded) {
     message = opt.failText ?? 'Quái vật phục kích bất ngờ trong lúc lục soát!';
     tone = 'danger';
-    const rawDmg = opt.failHpDamage ?? 14;
+    const rawDmg = Math.round((opt.failHpDamage ?? 14) * rDef.difficultyMultiplier);
     const alive = state.squad.members.filter((m) => m.hp > 0);
     if (alive.length > 0) {
       const [rIdx, idx] = randomInt(state.rngState, 0, alive.length - 1);

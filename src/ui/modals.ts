@@ -9,7 +9,7 @@ import {
 } from '../data/equipment';
 import { HERO_TEMPLATES } from '../data/heroes';
 import { ITEMS } from '../data/items';
-import { MINI_MAPS } from '../data/miniMaps';
+import { MINI_MAP_RARITIES, MINI_MAPS } from '../data/miniMaps';
 import { getMissingMissionItemIds } from '../data/missions';
 import type { VehiclePartTierDef } from '../data/vehicleParts';
 import { ZONE_BY_TIER } from '../data/zones';
@@ -247,28 +247,46 @@ export function renderModal(
     }
   }
 
-  // 3b. Multi-Stage Mini-Map Dungeon Modal (Combat / Horror / Puzzle / Scavenge)
+  // 3b. Multi-Stage Mini-Map Dungeon Modal (Combat / Horror / Puzzle / Scavenge · 6 Rarity Tiers)
   if (state.mode === 'minimap' && state.activeMiniMap) {
     const active = state.activeMiniMap;
     const def = MINI_MAPS[active.miniMapId];
+    const rDef = MINI_MAP_RARITIES[active.rarity ?? 'common'];
     if (def) {
       const squadPower = getSquadCombatPower(state);
+      const rarityBadge = `<span class="badge" style="border-color:${rDef.color};color:${rDef.color};font-weight:700;">★ ${rDef.label.toUpperCase()}</span>`;
+      const scaledXp = Math.round(def.rewardXp * rDef.rewardMultiplier);
+
       if (!active.entered) {
+        const scaledRewardsText = [
+          ...def.rewardItems.map(
+            (it) => `+${Math.max(1, Math.round(it.quantity * rDef.rewardMultiplier))}x ${ITEMS[it.itemId]?.name ?? it.itemId}`,
+          ),
+          ...(rDef.bonusBlueprintQty > 0 ? [`+${rDef.bonusBlueprintQty}x Bản Thiết Kế Khung Gầm`] : []),
+          `+${scaledXp} XP`,
+        ].join(' · ');
+
         root.innerHTML = `
           <div class="modal-backdrop">
-            <div class="modal-card" style="border-color:${def.badgeColor}">
-              <div class="modal-header" style="color:${def.badgeColor}">
-                <span>${def.mapLabel} — ${def.title}</span>
+            <div class="modal-card" style="border-color:${rDef.color}">
+              <div class="modal-header" style="color:${rDef.color}">
+                <span>${def.mapLabel} — ${def.title} ${rarityBadge}</span>
               </div>
               <div class="modal-body">
                 <p style="margin-top:0;">${def.summary}</p>
-                <div class="card-item" style="margin-bottom:10px;border-color:${def.badgeColor}">
-                  <h4>🎁 Phần Thưởng Hoàn Thành (⏳ ${def.timeLimitSec}s · Khám phá ${def.roomsRequired} khu vực)</h4>
-                  <p style="color:#ffe5a3">${def.rewardPreview}</p>
-                  <p>Công đội: <b>⚔ ${squadPower}</b> · Năng lượng: <b>⚡ ${Math.round(state.vehicle.energy)}</b></p>
+                <div class="card-item" style="margin-bottom:10px;border-color:${rDef.color}">
+                  <h4>🗺 Quy Mô Bản Đồ: Lưới ${active.gridCols}×${active.gridRows} · ${active.roomsRequired} khu vực · ⏳ ${rDef.timeLimitSec}s</h4>
+                  <div class="stat-chips" style="margin-bottom:5px;">
+                    <span class="stat-chip" style="color:${rDef.color}">Phẩm chất: ${rDef.label}</span>
+                    <span class="stat-chip">☠ Độ khó x${rDef.difficultyMultiplier}</span>
+                    <span class="stat-chip">🎁 Thưởng x${rDef.rewardMultiplier}</span>
+                    <span class="stat-chip">⚔ Công đội: ${squadPower}</span>
+                    <span class="stat-chip">⚡ Pin: ${Math.round(state.vehicle.energy)}</span>
+                  </div>
+                  <p style="color:#ffe5a3;margin:0;">🎁 Dự kiến: ${scaledRewardsText}</p>
                 </div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                  <button class="px-btn primary" data-mm="enter">🚪 Vào Bản Đồ Nhỏ</button>
+                  <button class="px-btn primary" data-mm="enter">🚪 Vào Bản Đồ (${rDef.label})</button>
                   <button class="px-btn" data-mm="leave">🚗 Bỏ Qua, Đi Tiếp</button>
                 </div>
               </div>
@@ -283,14 +301,14 @@ export function renderModal(
       if (active.completed) {
         root.innerHTML = `
           <div class="modal-backdrop">
-            <div class="modal-card" style="border-color:var(--ok)">
-              <div class="modal-header" style="color:var(--ok)">
-                <span>🏆 HOÀN THÀNH MAP NHỎ: ${def.title}</span>
+            <div class="modal-card" style="border-color:${rDef.color}">
+              <div class="modal-header" style="color:${rDef.color}">
+                <span>🏆 HOÀN THÀNH MAP ${rDef.label.toUpperCase()}: ${def.title}</span>
               </div>
               <div class="modal-body">
                 ${active.lastResultText ? `<p style="color:#c8ffec">${active.lastResultText}</p>` : ''}
-                <div class="card-item" style="margin-bottom:10px;border-color:var(--border-hi)">
-                  <h4>🎁 Tổng Phần Thưởng Đã Nhận (+${def.rewardXp} XP Tổ Đội)</h4>
+                <div class="card-item" style="margin-bottom:10px;border-color:${rDef.color}">
+                  <h4>🎁 Tổng Phần Thưởng Đã Nhận (+${scaledXp} XP Tổ Đội · Thưởng x${rDef.rewardMultiplier})</h4>
                   <div class="stat-chips">
                     ${active.earnedSummary.map((s) => `<span class="stat-chip">${s}</span>`).join('')}
                   </div>
@@ -309,6 +327,7 @@ export function renderModal(
       const nodeIcon =
         def.kind === 'combat' ? '⚔' : def.kind === 'horror' ? '👻' : def.kind === 'puzzle' ? '🧩' : '📦';
       const exitUnlocked = active.roomsCleared >= active.roomsRequired;
+      const cellSize = active.gridCols >= 8 ? 32 : active.gridCols >= 7 ? 36 : 40;
 
       const gridCells: string[] = [];
       for (let gy = 0; gy < active.gridRows; gy++) {
@@ -347,19 +366,19 @@ export function renderModal(
 
       root.innerHTML = `
         <div class="modal-backdrop">
-          <div class="modal-card" style="border-color:${def.badgeColor}">
-            <div class="modal-header" style="color:${def.badgeColor}">
-              <span>${def.mapLabel} · Đã khám phá ${active.roomsCleared}/${active.roomsRequired}</span>
-              <span class="badge" data-mm-timer style="border-color:${active.timeRemainingSec <= 12 ? 'var(--danger)' : def.badgeColor};color:${active.timeRemainingSec <= 12 ? '#ff7b89' : '#ffe5a3'}">
+          <div class="modal-card" style="border-color:${rDef.color}">
+            <div class="modal-header" style="color:${rDef.color}">
+              <span>${def.mapLabel} ${rarityBadge} · ${active.roomsCleared}/${active.roomsRequired} khu vực</span>
+              <span class="badge" data-mm-timer style="border-color:${active.timeRemainingSec <= 15 ? 'var(--danger)' : rDef.color};color:${active.timeRemainingSec <= 15 ? '#ff7b89' : '#ffe5a3'}">
                 ⏳ ${Math.ceil(active.timeRemainingSec)}s · ⚔ ${squadPower} · ⚡ ${Math.round(state.vehicle.energy)}
               </span>
             </div>
             <div class="modal-body">
               <div class="mm-layout">
                 <div>
-                  <div class="mm-grid">${gridCells.join('')}</div>
+                  <div class="mm-grid" style="grid-template-columns:repeat(${active.gridCols},${cellSize}px);grid-template-rows:repeat(${active.gridRows},${cellSize}px);">${gridCells.join('')}</div>
                   <div style="font-size:10px;color:var(--muted);margin-top:4px;text-align:center;">
-                    🤖 Tự động di chuyển khám phá · ${exitUnlocked ? '🏁 Đang tiến tới Cổng Kho Báu!' : `Đang tìm ô ${nodeIcon} (${active.roomsCleared}/${active.roomsRequired})`}
+                    🤖 Tự động di chuyển (${active.gridCols}×${active.gridRows}) · ${exitUnlocked ? '🏁 Đang tiến tới Cổng Kho Báu!' : `Đang khám phá ${nodeIcon} (${active.roomsCleared}/${active.roomsRequired})`}
                   </div>
                 </div>
                 <div>
@@ -372,7 +391,7 @@ export function renderModal(
                   }
                   ${
                     stage
-                      ? `<h4 style="margin:0 0 4px;color:${def.badgeColor}">${stage.title}</h4>
+                      ? `<h4 style="margin:0 0 4px;color:${rDef.color}">${stage.title}</h4>
                          <p style="font-size:12px;color:var(--text);margin:0 0 8px;">${stage.prompt}</p>
                          <div style="display:flex;flex-direction:column;gap:5px;">
                            ${(() => {
@@ -384,19 +403,31 @@ export function renderModal(
                                  const rewardStr = (o.stageBonusItems ?? [])
                                    .map((it) => {
                                      const nm = ITEMS[it.itemId]?.name ?? it.itemId;
+                                     const scaledQty = Math.max(1, Math.round(it.quantity * rDef.rewardMultiplier));
                                      if (missingIds.has(it.itemId)) matchedMissing.push(nm);
-                                     return `+${it.quantity}x ${nm}`;
+                                     return `+${scaledQty}x ${nm}`;
                                    })
                                    .join(', ');
                                  const priorityBadge =
                                    matchedMissing.length > 0
                                      ? ` <span class="badge" style="border-color:var(--ok);color:#7ae59b;">⭐ ƯU TIÊN NV (${matchedMissing.join(', ')})</span>`
                                      : '';
-                                 const riskStr = o.ambushChance
-                                   ? `⚠ ${Math.round(o.ambushChance * 100)}% quái (-${o.failHpDamage ?? 14} HP)`
-                                   : o.energyCost
-                                     ? `⚡ -${o.energyCost}⚡ (An toàn)`
-                                     : '';
+                                 const scaledDmg = Math.round((o.failHpDamage ?? 14) * rDef.difficultyMultiplier);
+                                 const scaledPower =
+                                   o.combatMinPower !== undefined
+                                     ? Math.round(o.combatMinPower * rDef.difficultyMultiplier)
+                                     : null;
+                                 const scaledAmbush =
+                                   o.ambushChance !== undefined
+                                     ? Math.min(85, Math.round((o.ambushChance + rDef.ambushBonus) * 100))
+                                     : null;
+                                 const riskStr = scaledAmbush !== null
+                                   ? `⚠ ${scaledAmbush}% quái (-${scaledDmg} HP)`
+                                   : scaledPower !== null
+                                     ? `⚔ Yêu cầu Công ≥ ${scaledPower} (Thất bại -${scaledDmg} HP)`
+                                     : o.energyCost
+                                       ? `⚡ -${o.energyCost}⚡ (An toàn)`
+                                       : '';
                                  return `<button class="px-btn ${ok ? 'primary' : ''} ${matchedMissing.length > 0 ? 'ready-glow' : ''}" style="text-align:left;" data-mm-choice="${o.id}" ${ok ? '' : 'disabled'}>
                                    <div>${o.label}${priorityBadge}</div>
                                    ${
@@ -410,8 +441,8 @@ export function renderModal(
                            })()}
                          </div>`
                       : `<div class="card-item">
-                           <h4>🧭 Đang Di Chuyển Trong ${def.mapLabel}</h4>
-                           <p>Di chuyển nhân vật <b>🧑</b> vào các ô <b>${nodeIcon}</b> để mở sự kiện/câu đố/lục soát. Đủ ${active.roomsRequired} ô hãy tiến tới <b>🏁</b> để nhận kho báu trước khi hết giờ!</p>
+                           <h4>🧭 Đang Di Chuyển Trong ${def.mapLabel} (${rDef.label})</h4>
+                           <p>Di chuyển nhân vật <b>🧑</b> vào tất cả <b>${active.roomsRequired}</b> ô <b>${nodeIcon}</b>, sau đó tiến tới <b>🏁</b> để nhận kho báu x${rDef.rewardMultiplier} trước khi hết giờ!</p>
                          </div>`
                   }
                   <button class="px-btn danger" style="margin-top:8px;" data-mm="leave">🏃 Rút Lui Về Xe</button>
@@ -447,7 +478,7 @@ export function renderModal(
           </div>
           <div class="modal-body">
             <p style="margin-top:0;color:var(--muted)">
-              Chọn tuyến đường để đổi địa hình & tăng phần thưởng trong <b>200m</b>. Sau khi vượt qua sẽ trở về Cao Tốc Mặc Định và tăng cố định Độ khó gốc lên <b>${baseDiff + 1}</b>!
+              Chọn tuyến đường để đổi địa hình, tăng phần thưởng & quyết định <b>tỉ lệ phẩm chất Map lớn (3km/lần)</b> trong chặng <b>1.5 km</b>! Tuyến càng khó, tỉ lệ gặp Map Sử Thi / Huyền Thoại / Truyền Thuyết càng cao. Sau khi vượt qua sẽ tăng cố định Độ khó gốc lên <b>${baseDiff + 1}</b>.
             </p>
             <div class="modal-grid">
               ${tiers

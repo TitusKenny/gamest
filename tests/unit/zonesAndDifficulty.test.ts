@@ -8,8 +8,8 @@ describe('Route Fork Zones (+1/+2/+3 Temp Difficulty, Rewards & Permanent Scalin
     expect(g.zone.baseDifficulty).toBe(0);
     expect(g.zone.tempDifficultyBonus).toBe(0);
 
-    // Drive up to first fork at 600m
-    g.distanceMeters = 599.8;
+    // Drive up to first fork at 1500m
+    g.distanceMeters = g.zone.nextForkDistance - 0.2;
     stepSimulation(
       g,
       { accelerate: true, brake: false, laneUp: false, laneDown: false, interact: false },
