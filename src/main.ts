@@ -10,6 +10,13 @@ import {
 } from './render/graphicsConfig';
 import { GameRenderer, VIRTUAL_HEIGHT, VIRTUAL_WIDTH, laneToScreenY } from './render/renderer';
 import { drawHeroPortrait } from './render/uiSprites';
+import {
+  createBattleArena,
+  renderBattleArena,
+  stepBattleArena,
+  triggerArenaHeroSkill,
+  type BattleArenaState,
+} from './sim/battleArena';
 import { createNewGame } from './sim/createGame';
 import { dispatchAction, stepSimulation } from './sim/stepSimulation';
 import type { FrameInput, GameState, SimEvent } from './sim/types';
@@ -42,6 +49,7 @@ function applyGraphicsQuality(q: GraphicsQuality): void {
 
 let state: GameState = createNewGame(Date.now(), false);
 let activeModal: ActiveModalTab = 'none';
+let battleArena: BattleArenaState | null = null;
 let introSlideIndex = 0;
 let introStartsNewGame = false;
 let selectedHeroId: string | null = null;
@@ -57,7 +65,9 @@ function syncBgmMood(): void {
   }
   const hasBoss = state.monsters.some((m) => m.isBoss && m.hp > 0);
   const hasDisaster = state.weather.activeDisaster !== 'none';
-  bgm.setMood(hasBoss || hasDisaster ? 'boss' : 'highway');
+  const hasHorde = Boolean(state.horde?.active);
+  const inBattle = Boolean(battleArena && battleArena.running);
+  bgm.setMood(hasBoss || hasDisaster || hasHorde || inBattle ? 'boss' : 'highway');
 }
 
 function toggleAllAudio(): void {
@@ -272,6 +282,39 @@ function syncUi(): void {
       dispatchAction(state, { type: 'USE_HERO_SKILL', heroId });
       sfx.playUpgrade();
       saveRepo.save(state);
+      syncUi();
+    },
+    onAbsorbCrystal: (heroId) => {
+      dispatchAction(state, { type: 'ABSORB_ENERGY_CRYSTAL', heroId });
+      sfx.playUpgrade();
+      const latest = state.log[state.log.length - 1];
+      if (latest) showToast(latest.text, 3.0);
+      saveRepo.save(state);
+      syncUi();
+    },
+    onSetHeroPosition: (heroId, pos) => {
+      dispatchAction(state, { type: 'SET_HERO_POSITION', heroId, position: pos });
+      saveRepo.save(state);
+      syncUi();
+    },
+    battleArena,
+    onStartBattleStage: (stageId) => {
+      battleArena = createBattleArena(state, stageId);
+      bgm.start('boss');
+      syncUi();
+    },
+    onTriggerBattleSkill: (heroId) => {
+      if (battleArena && triggerArenaHeroSkill(battleArena, heroId)) {
+        sfx.playUpgrade();
+        syncUi();
+      }
+    },
+    onLeaveBattleArena: () => {
+      battleArena = null;
+      activeModal = 'none';
+      if (state.mode === 'paused') dispatchAction(state, { type: 'SET_PAUSED', paused: false });
+      saveRepo.save(state);
+      syncBgmMood();
       syncUi();
     },
     onResolveEncounter: (choiceId) => {
@@ -540,6 +583,22 @@ function frame(now: number): void {
       if (timerEl) {
         timerEl.textContent = `⏳ ${Math.ceil(state.activeMiniMap.timeRemainingSec)}s · ⚡ ${Math.round(state.vehicle.energy)}`;
       }
+    }
+  }
+
+  if (activeModal === 'battle' && battleArena) {
+    const wasFinished = battleArena.finished;
+    const arenaEvents: SimEvent[] = [];
+    stepBattleArena(battleArena, state, rawDt, arenaEvents);
+    if (arenaEvents.length > 0) handleSimEvents(arenaEvents);
+    const arenaCanvas = modalRoot.querySelector<HTMLCanvasElement>('#battle-arena-canvas');
+    if (arenaCanvas) {
+      const aCtx = arenaCanvas.getContext('2d');
+      if (aCtx) renderBattleArena(aCtx, battleArena);
+    }
+    if (!wasFinished && battleArena.finished) {
+      saveRepo.save(state);
+      syncUi();
     }
   }
 

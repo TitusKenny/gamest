@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { BOSS_TYPES, MONSTERS } from '../../src/data/monsters';
+import { createBattleArena, stepBattleArena } from '../../src/sim/battleArena';
 import { createNewGame } from '../../src/sim/createGame';
 import { spawnMonster } from '../../src/sim/highwayGen';
 import { addItem, getItemCount } from '../../src/sim/inventory';
+import { getHeroEffectiveStats } from '../../src/sim/squad';
 import { dispatchAction, stepSimulation } from '../../src/sim/stepSimulation';
 
 describe('Combat, Turret Auto-Fire, Marksman & Tollbooth Boss', () => {
@@ -93,5 +95,46 @@ describe('Combat, Turret Auto-Fire, Marksman & Tollbooth Boss', () => {
       );
       expect(g.projectiles.some((p) => p.source === 'monster')).toBe(true);
     }
+  });
+
+  it('supports Zombie Horde kill quota, Energy Crystal absorption, hero positions, and animated Battle Arena', () => {
+    const g = createNewGame(333);
+    // 1. Trigger Zombie Horde at 1200m
+    g.distanceMeters = 1205;
+    stepSimulation(
+      g,
+      { accelerate: false, brake: true, laneUp: false, laneDown: false, interact: false },
+      1 / 60,
+    );
+    expect(g.horde.active).toBe(true);
+    expect(g.horde.targetKills).toBeGreaterThanOrEqual(10);
+
+    // 2. Absorb Energy Crystal & switch formation position
+    addItem(g, 'energy_crystal', 2);
+    const leader = g.squad.members[0];
+    const baseAtk = leader.attack;
+    dispatchAction(g, { type: 'ABSORB_ENERGY_CRYSTAL', heroId: leader.id });
+    expect(leader.crystalPower).toBe(1);
+    expect(leader.attack).toBe(baseAtk + 4);
+
+    dispatchAction(g, { type: 'SET_HERO_POSITION', heroId: leader.id, position: 'backline' });
+    const backStats = getHeroEffectiveStats(leader);
+    dispatchAction(g, { type: 'SET_HERO_POSITION', heroId: leader.id, position: 'frontline' });
+    const frontStats = getHeroEffectiveStats(leader);
+    expect(backStats.attack).toBeGreaterThan(frontStats.attack);
+    expect(frontStats.defense).toBeGreaterThan(backStats.defense);
+
+    // 3. Battle Arena runs and awards Energy Crystals on victory
+    leader.attack = 180;
+    leader.maxHp = 600;
+    leader.hp = 600;
+    const beforeCrystals = getItemCount(g, 'energy_crystal');
+    const arena = createBattleArena(g, 'stage_parking');
+    for (let i = 0; i < 60 * 40 && !arena.finished; i++) {
+      stepBattleArena(arena, g, 1 / 60, []);
+    }
+    expect(arena.finished).toBe(true);
+    expect(arena.victory).toBe(true);
+    expect(getItemCount(g, 'energy_crystal')).toBeGreaterThan(beforeCrystals);
   });
 });

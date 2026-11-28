@@ -19,12 +19,14 @@ import {
 } from './miniMaps';
 import { randomInt } from './prng';
 import {
+  absorbEnergyCrystal,
   dismissHero,
   equipGear,
   getSquadAutoRepairPerSec,
   getSquadHungerDecayFactor,
   pickRecruitableHeroId,
   recruitHero,
+  setHeroPosition,
   unequipGear,
   useHeroActiveSkill,
 } from './squad';
@@ -343,6 +345,18 @@ export function stepSimulation(
   }
   updateHighwayGeneration(state, events);
 
+  // Reinforce active Zombie Horde until kill quota is reached!
+  if (state.horde?.active) {
+    state.horde.nextSpawnSec -= dt;
+    const remainingNeeded = state.horde.targetKills - state.horde.killed;
+    const aliveNonBoss = state.monsters.filter((m) => m.hp > 0 && !m.isBoss).length;
+    if (state.horde.nextSpawnSec <= 0 && aliveNonBoss < 5 && remainingNeeded > aliveNonBoss) {
+      const toSpawn = Math.min(3, remainingNeeded - aliveNonBoss);
+      spawnMonsterWave(state, toSpawn, events);
+      state.horde.nextSpawnSec = 3.2;
+    }
+  }
+
   for (const ent of state.entities) {
     if (ent.consumed) continue;
     const dist = Math.abs(ent.worldX - state.distanceMeters);
@@ -591,6 +605,16 @@ export function dispatchAction(state: GameState, action: PlayerAction): SimStepR
     case 'USE_HERO_SKILL': {
       const res = useHeroActiveSkill(state, action.heroId);
       pushLog(state, res.message, res.ok ? 'good' : 'warn');
+      break;
+    }
+    case 'ABSORB_ENERGY_CRYSTAL': {
+      const res = absorbEnergyCrystal(state, action.heroId);
+      pushLog(state, res.message, res.ok ? 'good' : 'warn');
+      break;
+    }
+    case 'SET_HERO_POSITION': {
+      const res = setHeroPosition(state, action.heroId, action.position);
+      pushLog(state, res.message, res.ok ? 'info' : 'warn');
       break;
     }
     case 'RESOLVE_ENCOUNTER': {

@@ -209,6 +209,22 @@ export function updateHighwayGeneration(state: GameState, events: SimEvent[]): v
     state.waveWarningSec = 0;
   }
 
+  // Zombie Horde Invasion ("Đổ bộ bầy Zombie — phải giết đủ số lượng mới hoàn thành!")
+  if (state.horde && !state.horde.active && state.distanceMeters >= state.horde.nextHordeDistance) {
+    const target = 10 + Math.min(18, state.clock.day * 3);
+    state.horde.active = true;
+    state.horde.killed = 0;
+    state.horde.targetKills = target;
+    state.horde.nextSpawnSec = 3.2;
+    spawnMonsterWave(state, 5, events);
+    state.log.push({
+      id: state.nextEntityId++,
+      text: `🧟 ĐỔ BỘ BẦY ZOMBIE! Phải tiêu diệt đủ ${target} Zombie/Quái để phá vây và nhận 💎 Tinh Thể Năng Lượng!`,
+      tone: 'danger',
+      day: state.clock.day,
+    });
+  }
+
   // Periodic Tollbooth Boss every 2000m (rotates across all 4 distinct Boss types!)
   const hasActiveBoss = state.monsters.some((m) => m.isBoss && m.hp > 0);
   if (!hasActiveBoss && state.distanceMeters >= state.nextBossDistance) {

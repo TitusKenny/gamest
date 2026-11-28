@@ -1,7 +1,7 @@
 import { rollGearForChest } from '../data/equipment';
 import { MONSTERS } from '../data/monsters';
-import { collectLootItem } from './inventory';
-import { pickWeighted, randomInt } from './prng';
+import { addItem, collectLootItem } from './inventory';
+import { nextRandom, pickWeighted, randomInt } from './prng';
 import { getHeroEffectiveStats, getSquadFireRateMultiplier, grantSquadXp } from './squad';
 import type { GameState, ItemStack, MonsterEntity, SimEvent } from './types';
 import { getEffectiveVehicleStats } from './vehicleStats';
@@ -31,6 +31,18 @@ function handleMonsterKilled(state: GameState, monster: MonsterEntity, events: S
   grantSquadXp(state, Math.round(def.xpReward * state.zone.rewardMultiplier), events);
 
   const drops = rollMonsterDrops(state, monster);
+  // Drop Energy Crystal (Tinh Thể Năng Lượng) for hero empowerment!
+  if (monster.isBoss) {
+    const [rCry, cryQty] = randomInt(state.rngState, 2, 4);
+    state.rngState = rCry;
+    drops.push({ itemId: 'energy_crystal', quantity: cryQty });
+  } else {
+    const [rCry, cryRoll] = nextRandom(state.rngState);
+    state.rngState = rCry;
+    if (cryRoll < 0.55) {
+      drops.push({ itemId: 'energy_crystal', quantity: 1 });
+    }
+  }
   for (const d of drops) {
     const qty = Math.max(1, Math.round(d.quantity * state.zone.rewardMultiplier));
     collectLootItem(state, d.itemId, qty, 0.78);
@@ -42,6 +54,33 @@ function handleMonsterKilled(state: GameState, monster: MonsterEntity, events: S
       state.gearBag.push({ uid: `gear_${state.nextEntityId++}`, defId: gearDef.id });
     }
   }
+
+  // Track Zombie Horde Invasion kill quota!
+  if (state.horde?.active) {
+    state.horde.killed += 1;
+    if (state.horde.killed >= state.horde.targetKills) {
+      state.horde.active = false;
+      const [rNext, gap] = randomInt(state.rngState, 1900, 2600);
+      state.rngState = rNext;
+      state.horde.nextHordeDistance = state.distanceMeters + gap;
+      const crystalReward = 3 + Math.min(5, state.clock.day);
+      addItem(state, 'energy_crystal', crystalReward);
+      addItem(state, 'alloy_plate', 4);
+      grantSquadXp(state, 160, events);
+      state.log.push({
+        id: state.nextEntityId++,
+        text: `🏆 ĐÃ QUÉT SẠCH ĐỔ BỘ BẦY ZOMBIE (${state.horde.targetKills}/${state.horde.targetKills})! Thưởng +${crystalReward}x 💎 Tinh Thể Năng Lượng, +4x Hợp Kim & +160 XP!`,
+        tone: 'good',
+        day: state.clock.day,
+      });
+      events.push({
+        type: 'chest_opened',
+        tier: 'silver',
+        items: [{ itemId: 'energy_crystal', quantity: crystalReward }],
+      });
+    }
+  }
+
   events.push({
     type: 'monster_killed',
     monsterType: monster.type,

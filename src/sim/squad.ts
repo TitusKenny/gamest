@@ -1,5 +1,6 @@
 import { EQUIP_SLOTS, GEAR_DEFS } from '../data/equipment';
 import { HERO_TEMPLATES, RECRUITABLE_HERO_IDS } from '../data/heroes';
+import { hasItems, removeItems } from './inventory';
 import { nextRandom } from './prng';
 import type {
   EquipSlot,
@@ -7,10 +8,24 @@ import type {
   HeroEffectiveStats,
   HeroEquipment,
   HeroMember,
+  HeroPosition,
+  HeroRole,
   SimEvent,
   SquadState,
 } from './types';
 import { getEffectiveVehicleStats } from './vehicleStats';
+
+export const HERO_POSITION_LABELS: Record<HeroPosition, string> = {
+  frontline: '🛡 Tiền Tuyến',
+  backline: '🎯 Hậu Tuyến',
+  support: '🔧 Hỗ Trợ',
+};
+
+export function defaultPositionForRole(role: HeroRole): HeroPosition {
+  if (role === 'vanguard') return 'frontline';
+  if (role === 'marksman' || role === 'scout') return 'backline';
+  return 'support';
+}
 
 export function createEmptyEquipment(): HeroEquipment {
   return { weapon: null, subWeapon: null, armor: null, pants: null, boots: null };
@@ -31,6 +46,8 @@ export function createHeroMember(templateId: string, instanceId: string, isLeade
     attack: tpl.baseAttack,
     fireCooldownSec: 0,
     skillCooldownSec: 0,
+    position: defaultPositionForRole(tpl.role),
+    crystalPower: 0,
     equipment: createEmptyEquipment(),
   };
 }
@@ -54,7 +71,54 @@ export function getHeroEffectiveStats(hero: HeroMember): HeroEffectiveStats {
     }
   }
 
+  // Formation position bonuses
+  const pos = hero.position ?? defaultPositionForRole(hero.role);
+  if (pos === 'frontline') {
+    maxHp = Math.round(maxHp * 1.15);
+    defense += 5;
+  } else if (pos === 'backline') {
+    attack = Math.round(attack * 1.2);
+    fireRateBonus += 0.1;
+  } else if (pos === 'support') {
+    maxHp = Math.round(maxHp * 1.08);
+    defense += 3;
+  }
+
   return { maxHp, attack, defense, fireRateBonus };
+}
+
+export function absorbEnergyCrystal(
+  state: GameState,
+  heroId: string,
+): { ok: boolean; message: string } {
+  const hero = state.squad.members.find((m) => m.id === heroId && m.hp > 0);
+  if (!hero) return { ok: false, message: 'Không tìm thấy nhân vật đang sống.' };
+  if (!hasItems(state, [{ itemId: 'energy_crystal', quantity: 1 }])) {
+    return { ok: false, message: 'Cần ít nhất 1 Tinh Thể Năng Lượng (rơi từ Zombie/Quái vật).' };
+  }
+  removeItems(state, [{ itemId: 'energy_crystal', quantity: 1 }]);
+  hero.crystalPower = (hero.crystalPower ?? 0) + 1;
+  hero.attack += 4;
+  hero.maxHp += 16;
+  const eff = getHeroEffectiveStats(hero);
+  hero.hp = Math.min(eff.maxHp, hero.hp + 18);
+  return {
+    ok: true,
+    message: `💎 ${hero.name} hấp thụ Tinh Thể Năng Lượng (Cấp Tinh Thể #${hero.crystalPower}): +4 Công, +16 HP tối đa!`,
+  };
+}
+
+export function setHeroPosition(
+  state: GameState,
+  heroId: string,
+  position: HeroPosition,
+): { ok: boolean; message: string } {
+  const hero = state.squad.members.find((m) => m.id === heroId);
+  if (!hero) return { ok: false, message: 'Không tìm thấy nhân vật.' };
+  hero.position = position;
+  const eff = getHeroEffectiveStats(hero);
+  hero.hp = Math.min(eff.maxHp, hero.hp);
+  return { ok: true, message: `${hero.name} đã chuyển sang vị trí ${HERO_POSITION_LABELS[position]}!` };
 }
 
 export function equipGear(
@@ -150,6 +214,27 @@ export function useHeroActiveSkill(
   if (hero.role === 'scout') {
     state.vehicle.energy = Math.min(stats.maxEnergy, state.vehicle.energy + 25);
     return { ok: true, message: `${hero.name} kích hoạt Sạc Khẩn Cấp: +25 Năng lượng!` };
+  }
+  if (hero.role === 'scientist') {
+    const hs = getHeroEffectiveStats(hero);
+    state.vehicle.energy = Math.min(stats.maxEnergy, state.vehicle.energy + 18);
+    let hitCount = 0;
+    for (const mon of state.monsters) {
+      if (mon.hp > 0) {
+        mon.hp = Math.max(0, mon.hp - Math.round(hs.attack * 1.8));
+        hitCount++;
+      }
+    }
+    for (const m of state.squad.members) {
+      if (m.hp > 0) {
+        const ms = getHeroEffectiveStats(m);
+        m.hp = Math.min(ms.maxHp, m.hp + 15);
+      }
+    }
+    return {
+      ok: true,
+      message: `${hero.name} kích hoạt Xung Tinh Thể! +18⚡, hồi +15 HP toàn đội & gây sát thương lên ${hitCount} quái.`,
+    };
   }
   // Vanguard
   state.vehicle.durability = Math.min(stats.maxDurability, state.vehicle.durability + 18);

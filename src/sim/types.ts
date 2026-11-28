@@ -73,7 +73,9 @@ export type VehiclePartKey =
   | 'cargoCabin'
   | 'powerSolar';
 
-export type HeroRole = 'marksman' | 'mechanic' | 'medic_chef' | 'scout' | 'vanguard';
+export type HeroRole = 'marksman' | 'mechanic' | 'medic_chef' | 'scout' | 'vanguard' | 'scientist';
+
+export type HeroPosition = 'frontline' | 'backline' | 'support';
 
 export type EquipSlot = 'weapon' | 'subWeapon' | 'armor' | 'pants' | 'boots';
 
@@ -145,6 +147,8 @@ export interface HeroMember {
   attack: number;
   fireCooldownSec: number;
   skillCooldownSec: number;
+  position: HeroPosition;
+  crystalPower: number;
   equipment: HeroEquipment;
 }
 
@@ -275,6 +279,14 @@ export interface LogEntry {
   day: number;
 }
 
+export interface ZombieHordeState {
+  active: boolean;
+  killed: number;
+  targetKills: number;
+  nextSpawnSec: number;
+  nextHordeDistance: number;
+}
+
 export interface GameState {
   seed: number;
   rngState: number;
@@ -295,6 +307,7 @@ export interface GameState {
   clock: WorldClockState;
   weather: WeatherState;
   zone: ZoneState;
+  horde: ZombieHordeState;
   entities: RoadEntity[];
   monsters: MonsterEntity[];
   projectiles: ProjectileEntity[];
@@ -342,6 +355,8 @@ export type PlayerAction =
   | { type: 'EQUIP_GEAR'; heroId: string; gearUid: string }
   | { type: 'UNEQUIP_GEAR'; heroId: string; slot: EquipSlot }
   | { type: 'USE_HERO_SKILL'; heroId: string }
+  | { type: 'ABSORB_ENERGY_CRYSTAL'; heroId: string }
+  | { type: 'SET_HERO_POSITION'; heroId: string; position: HeroPosition }
   | { type: 'TOGGLE_HEADLIGHTS' }
   | { type: 'TOGGLE_CLIMATE_SHIELD' }
   | { type: 'TOGGLE_GENERATOR' }

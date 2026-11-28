@@ -2,7 +2,7 @@ import { GRAPHICS_PRESETS, type GraphicsQuality } from '../render/graphicsConfig
 import { getActiveBoss, getHudViewModel } from '../sim/selectors';
 import type { GameState } from '../sim/types';
 
-export type ActiveModalTab = 'none' | 'intro' | 'inventory' | 'garage' | 'squad' | 'log' | 'pause';
+export type ActiveModalTab = 'none' | 'intro' | 'inventory' | 'garage' | 'squad' | 'battle' | 'log' | 'pause';
 
 export interface HudCallbacks {
   graphicsQuality: GraphicsQuality;
@@ -76,6 +76,7 @@ export function renderHud(
           <span class="res-chip" title="Sắt Phế Liệu">🔩${vm.resources.scrap}</span>
           <span class="res-chip" title="Linh Kiện Điện Tử">🔌${vm.resources.electronics}</span>
           <span class="res-chip" title="Tấm Hợp Kim">🧱${vm.resources.alloy}</span>
+          <span class="res-chip" style="color:#4de6b8;" title="Tinh Thể Năng Lượng (vào Tổ Đội [H] cho Anh Hùng hấp thụ tăng sức mạnh)">💎${vm.resources.crystal}</span>
           <span class="res-chip" title="Bản Thiết Kế Khung Gầm">📜${vm.resources.blueprint}</span>
           ${vm.resources.fuelCan > 0 ? `<button class="res-chip usable" data-q-use="fuel_can" title="Dự phòng: Bấm nạp Xăng">⛽${vm.resources.fuelCan}</button>` : ''}
           ${vm.resources.battery > 0 ? `<button class="res-chip usable" data-q-use="battery_pack" title="Dự phòng: Bấm sạc Pin">⚡${vm.resources.battery}</button>` : ''}
@@ -150,6 +151,7 @@ export function renderHud(
             🔧 Độ Xe${vm.evoReady ? ' ★' : vm.canUpgradeAnyPart ? ' •' : ''} [U]
           </button>
           <button class="px-btn" data-action="squad">👥 Tổ Đội [H]</button>
+          <button class="px-btn danger" data-action="battle" title="Vào Map Chiến Đấu trực tiếp với hoạt ảnh để kiếm Tinh Thể Năng Lượng">⚔ Chiến Đấu [B]</button>
           <button class="px-btn ${state.vehicle.generatorOn ? 'active' : ''}" data-action="generator" title="Đổi Xăng -> Năng Lượng cả ban đêm">⚙ Máy Phát [G]</button>
           <button class="px-btn ${state.vehicle.climateShieldOn ? 'active' : ''}" data-action="shield">🛡 Khiên [K]</button>
           <button class="px-btn" data-action="graphics">🎨 ${GRAPHICS_PRESETS[cb.graphicsQuality].shortLabel}</button>
@@ -182,6 +184,7 @@ export function bindHudEvents(root: HTMLElement, getCallbacks: () => HudCallback
       if (act === 'inventory') cb.onOpenModal('inventory');
       else if (act === 'garage') cb.onOpenModal('garage');
       else if (act === 'squad') cb.onOpenModal('squad');
+      else if (act === 'battle') cb.onOpenModal('battle');
       else if (act === 'log') cb.onOpenModal('log');
       else if (act === 'pause') cb.onOpenModal('pause');
       else if (act === 'mission-quick') cb.onMissionQuickAction();

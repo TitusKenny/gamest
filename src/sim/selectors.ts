@@ -122,7 +122,9 @@ export function getHudViewModel(state: GameState) {
 
   const energyPctNow = Math.round((state.vehicle.energy / Math.max(1, stats.maxEnergy)) * 100);
   let alertBanner = '';
-  if (blockingMonsters > 0) {
+  if (state.horde?.active) {
+    alertBanner = `🧟 ĐỔ BỘ BẦY ZOMBIE: Đã hạ ${state.horde.killed}/${state.horde.targetKills} (Giết đủ để nhận 💎 Tinh Thể!)`;
+  } else if (blockingMonsters > 0) {
     alertBanner = `⚔ GIAO CHIẾN BẮT BUỘC: Còn ${blockingMonsters} quái chắn đường!`;
   } else if (energyPctNow <= 25) {
     alertBanner = `🔋 PIN YẾU (${energyPctNow}%)! Bấm ⚡ nạp Pin hoặc bật ⚙ Máy Phát [G]!`;
@@ -173,6 +175,7 @@ export function getHudViewModel(state: GameState) {
     mechanic: '🔧',
     medic_chef: '❤',
     scout: '⚡',
+    scientist: '🧪',
   };
   const heroSkills = aliveHeroes.map((h, idx) => {
     const tpl = HERO_TEMPLATES[h.templateId];
@@ -221,6 +224,7 @@ export function getHudViewModel(state: GameState) {
       scrap: getItemCount(state, 'scrap_metal'),
       electronics: getItemCount(state, 'electronics'),
       alloy: getItemCount(state, 'alloy_plate'),
+      crystal: getItemCount(state, 'energy_crystal'),
       blueprint: getItemCount(state, 'chassis_blueprint'),
     },
     canUpgradeAnyPart,

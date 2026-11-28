@@ -79,6 +79,13 @@ export function createNewGame(seed: number, startImmediately = true): GameState 
       zoneEndDistance: 0,
       nextForkDistance: 1500,
     },
+    horde: {
+      active: false,
+      killed: 0,
+      targetKills: 0,
+      nextSpawnSec: 0,
+      nextHordeDistance: 1200,
+    },
     entities: [],
     monsters: [],
     projectiles: [],

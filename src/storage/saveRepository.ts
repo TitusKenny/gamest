@@ -1,6 +1,6 @@
 import { ITEMS } from '../data/items';
 import { PART_KEYS } from '../data/vehicleParts';
-import { createEmptyEquipment } from '../sim/squad';
+import { createEmptyEquipment, defaultPositionForRole } from '../sim/squad';
 import type { GameState } from '../sim/types';
 
 export const CURRENT_SAVE_VERSION = 1 as const;
@@ -150,13 +150,22 @@ export class SaveRepository {
         tempDifficultyBonus: 0,
         rewardMultiplier: 1.0,
         zoneEndDistance: 0,
-        nextForkDistance: Math.floor(obj.state.distanceMeters) + 300,
+        nextForkDistance: Math.floor(obj.state.distanceMeters) + 1500,
+      },
+      horde: obj.state.horde ?? {
+        active: false,
+        killed: 0,
+        targetKills: 0,
+        nextSpawnSec: 0,
+        nextHordeDistance: Math.floor(obj.state.distanceMeters) + 1200,
       },
       squad: {
         ...obj.state.squad,
         members: obj.state.squad.members.map((m) => ({
           ...m,
           skillCooldownSec: typeof m.skillCooldownSec === 'number' ? m.skillCooldownSec : 0,
+          position: m.position ?? defaultPositionForRole(m.role),
+          crystalPower: typeof m.crystalPower === 'number' ? m.crystalPower : 0,
           equipment: m.equipment ?? createEmptyEquipment(),
         })),
       },

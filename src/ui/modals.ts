@@ -21,6 +21,7 @@ import {
   drawHeroPortrait,
   drawPartPreview,
 } from '../render/uiSprites';
+import { BATTLE_STAGES, type BattleArenaState } from '../sim/battleArena';
 import { getItemCount, hasItems } from '../sim/inventory';
 import {
   getCraftableRecipes,
@@ -28,8 +29,16 @@ import {
   getPartUpgradeStatuses,
 } from '../sim/selectors';
 import { getSquadCombatPower } from '../sim/miniMaps';
-import { getHeroEffectiveStats } from '../sim/squad';
-import type { EquipSlot, GameState, GearRarity, ItemStack, VehiclePartKey, ZoneDifficultyTier } from '../sim/types';
+import { defaultPositionForRole, getHeroEffectiveStats, HERO_POSITION_LABELS } from '../sim/squad';
+import type {
+  EquipSlot,
+  GameState,
+  GearRarity,
+  HeroPosition,
+  ItemStack,
+  VehiclePartKey,
+  ZoneDifficultyTier,
+} from '../sim/types';
 import { getEffectiveVehicleStats } from '../sim/vehicleStats';
 import type { ActiveModalTab } from './hud';
 
@@ -89,6 +98,12 @@ export interface ModalCallbacks {
   onEquipGear: (heroId: string, gearUid: string) => void;
   onUnequipGear: (heroId: string, slot: EquipSlot) => void;
   onUseHeroSkill: (heroId: string) => void;
+  onAbsorbCrystal: (heroId: string) => void;
+  onSetHeroPosition: (heroId: string, pos: HeroPosition) => void;
+  battleArena: BattleArenaState | null;
+  onStartBattleStage: (stageId: string) => void;
+  onTriggerBattleSkill: (heroId: string) => void;
+  onLeaveBattleArena: () => void;
   onResolveEncounter: (choiceId: string) => void;
   onEnterMiniMap: () => void;
   onMiniMapMove: (dx: number, dy: number) => void;
@@ -882,6 +897,21 @@ export function renderModal(
                         ${skillReady ? '⚡ Dùng Kỹ Năng' : `⏳ ${Math.ceil(selectedHero.skillCooldownSec)}s`}
                       </button>
                     </div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:6px;padding-top:6px;border-top:1px solid #2b3245;flex-wrap:wrap;">
+                      <span style="font-size:11px;color:#4de6b8;"><b>💎 Tinh Thể đã hấp thụ:</b> Cấp #${selectedHero.crystalPower ?? 0} (Trong kho: ${getItemCount(state, 'energy_crystal')})</span>
+                      <button class="px-btn ${getItemCount(state, 'energy_crystal') > 0 ? 'primary ready-glow' : ''}" data-btn="absorb-crystal" ${getItemCount(state, 'energy_crystal') > 0 ? '' : 'disabled'}>
+                        💎 Hấp Thụ (+4⚔, +16❤)
+                      </button>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:4px;margin-top:6px;flex-wrap:wrap;">
+                      <span style="font-size:11px;color:var(--muted);">Vị trí đội hình:</span>
+                      ${(['frontline', 'backline', 'support'] as const)
+                        .map((pos) => {
+                          const curPos = selectedHero.position ?? defaultPositionForRole(selectedHero.role);
+                          return `<button class="px-btn ${curPos === pos ? 'active' : ''}" style="padding:2px 6px;font-size:10.5px;" data-set-pos="${pos}">${HERO_POSITION_LABELS[pos]}</button>`;
+                        })
+                        .join('')}
+                    </div>
                   </div>
 
                   <h4 style="margin:0 0 4px;color:var(--border-hi)">5 Ô Trang Bị Nhân Vật</h4>
@@ -959,6 +989,12 @@ export function renderModal(
       root.querySelector('[data-btn="back-squad"]')?.addEventListener('click', () => cb.onSelectHero(null));
       root.querySelector('[data-btn="close"]')?.addEventListener('click', cb.onCloseModal);
       root.querySelector('[data-btn="use-skill"]')?.addEventListener('click', () => cb.onUseHeroSkill(selectedHero.id));
+      root.querySelector('[data-btn="absorb-crystal"]')?.addEventListener('click', () => cb.onAbsorbCrystal(selectedHero.id));
+      root.querySelectorAll('[data-set-pos]').forEach((b) =>
+        b.addEventListener('click', () =>
+          cb.onSetHeroPosition(selectedHero.id, b.getAttribute('data-set-pos') as HeroPosition),
+        ),
+      );
       root.querySelectorAll('[data-equip]').forEach((b) =>
         b.addEventListener('click', () => cb.onEquipGear(selectedHero.id, b.getAttribute('data-equip')!)),
       );
@@ -993,8 +1029,10 @@ export function renderModal(
                 <h4>#${slotNum} ${m.name} <span class="badge">Lv.${m.level}</span></h4>
                 <div class="stat-chips">
                   <span class="stat-chip">${tpl?.roleLabel ?? m.role}</span>
+                  <span class="stat-chip">${HERO_POSITION_LABELS[m.position ?? defaultPositionForRole(m.role)]}</span>
                   <span class="stat-chip">❤ ${Math.ceil(m.hp)}/${hs.maxHp}</span>
                   <span class="stat-chip">⚔ ${hs.attack}</span>
+                  <span class="stat-chip">💎#${m.crystalPower ?? 0}</span>
                   <span class="stat-chip">🎽 ${equippedCount}/5</span>
                 </div>
               </div>
@@ -1060,6 +1098,127 @@ export function renderModal(
     );
     root.querySelectorAll('[data-dismiss]').forEach((b) =>
       b.addEventListener('click', () => cb.onDismissHero(b.getAttribute('data-dismiss')!)),
+    );
+    return;
+  }
+
+  // 8. Animated Battle Map Arena Modal (Live Canvas Combat + Formation + Skills + Crystal Rewards!)
+  if (activeTab === 'battle') {
+    const arena = cb.battleArena;
+    const inDisaster = state.weather.activeDisaster !== 'none';
+
+    if (!arena) {
+      root.innerHTML = `
+        <div class="modal-backdrop">
+          <div class="modal-card" style="max-width:680px;border-color:#ff6b6b;">
+            <div class="modal-header" style="color:#ff6b6b;">
+              <span>⚔ MAP CHIẾN ĐẤU TRỰC TIẾP — KIẾM 💎 TINH THỂ NĂNG LƯỢNG</span>
+              <button class="px-btn" data-btn="close">Đóng [Esc]</button>
+            </div>
+            <div class="modal-body">
+              ${
+                inDisaster
+                  ? `<div class="card-item" style="margin-bottom:10px;border-color:var(--danger);background:#2a1418;">
+                       <p style="margin:0;color:#ffb3ba;">⛈ <b>Đang có Siêu Thiên Tai!</b> Không thể rời xe tiến vào Map Chiến Đấu lúc này — Hãy đợi hết thiên tai rồi quay lại.</p>
+                     </div>`
+                  : ''
+              }
+              <h4 style="margin:0 0 6px;color:var(--energy);">Đội Hình Xuất Kích (Bấm để đổi vị trí Tiền Tuyến / Hậu Tuyến / Hỗ Trợ)</h4>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">
+                ${state.squad.members
+                  .map((m) => {
+                    const pos = m.position ?? defaultPositionForRole(m.role);
+                    const nextPos: HeroPosition =
+                      pos === 'frontline' ? 'backline' : pos === 'backline' ? 'support' : 'frontline';
+                    const tpl = HERO_TEMPLATES[m.templateId];
+                    return `<button class="px-btn" data-cycle-pos="${m.id}:${nextPos}" title="Bấm để đổi vị trí">
+                      ${m.name.split(' ')[0]} (${tpl?.roleLabel ?? m.role}) · <b>${HERO_POSITION_LABELS[pos]}</b>
+                    </button>`;
+                  })
+                  .join('')}
+              </div>
+
+              <div class="modal-grid">
+                ${BATTLE_STAGES.map(
+                  (st) => `
+                    <div class="card-item" style="border-color:${st.difficulty === 3 ? '#ff4757' : st.difficulty === 2 ? '#ffd166' : '#5cd67d'};">
+                      <div>
+                        <h4>${st.name}</h4>
+                        <div class="stat-chips" style="margin-bottom:5px;">
+                          <span class="stat-chip">🧟 ${st.enemyCount} quái + 1 Boss</span>
+                          <span class="stat-chip">💎 +${st.crystalReward} Tinh Thể</span>
+                          <span class="stat-chip">🧱 +${st.alloyReward} Hợp Kim</span>
+                          <span class="stat-chip">⭐ +${st.xpReward} XP</span>
+                        </div>
+                        <p style="margin:0;color:var(--muted);">Tổ đội xuất kích với hoạt ảnh chiến đấu trực tiếp theo vị trí Tiền Tuyến / Hậu Tuyến / Hỗ Trợ.</p>
+                      </div>
+                      <button class="px-btn primary" data-start-battle="${st.id}" ${inDisaster ? 'disabled' : ''}>
+                        ⚔ Xuất Kích
+                      </button>
+                    </div>
+                  `,
+                ).join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+      root.querySelector('[data-btn="close"]')?.addEventListener('click', cb.onCloseModal);
+      root.querySelectorAll('[data-cycle-pos]').forEach((b) =>
+        b.addEventListener('click', () => {
+          const [heroId, pos] = b.getAttribute('data-cycle-pos')!.split(':');
+          cb.onSetHeroPosition(heroId, pos as HeroPosition);
+        }),
+      );
+      root.querySelectorAll('[data-start-battle]').forEach((b) =>
+        b.addEventListener('click', () => cb.onStartBattleStage(b.getAttribute('data-start-battle')!)),
+      );
+      return;
+    }
+
+    root.innerHTML = `
+      <div class="modal-backdrop">
+        <div class="modal-card" style="max-width:640px;border-color:${arena.finished ? (arena.victory ? 'var(--ok)' : 'var(--danger)') : '#ff6b6b'};">
+          <div class="modal-header" style="color:${arena.finished ? (arena.victory ? 'var(--ok)' : 'var(--danger)') : '#ffd166'};">
+            <span>⚔ ${arena.stage.name} ${arena.finished ? (arena.victory ? '— 🏆 CHIẾN THẮNG!' : '— ⚠ RÚT LUI') : '— ĐANG GIAO CHIẾN'}</span>
+            <button class="px-btn danger" data-btn="leave-battle">🚗 Rời Trận</button>
+          </div>
+          <div class="modal-body" style="display:flex;flex-direction:column;gap:8px;">
+            <canvas id="battle-arena-canvas" width="460" height="180" style="width:100%;height:auto;image-rendering:pixelated;border:2px solid var(--border-hi);background:#101420;"></canvas>
+            ${
+              arena.finished
+                ? `<div class="card-item" style="border-color:${arena.victory ? 'var(--ok)' : 'var(--danger)'};">
+                     <h4>${arena.victory ? '🏆 Toàn Bộ Địch Đã Bị Tiêu Diệt!' : '⚠ Tổ Đội Kiệt Sức & Đã Rút Về Xe An Toàn'}</h4>
+                     ${
+                       arena.rewardSummary.length > 0
+                         ? `<div class="stat-chips" style="margin:6px 0;">${arena.rewardSummary.map((r) => `<span class="stat-chip">${r}</span>`).join('')}</div>`
+                         : '<p style="margin:4px 0;">Hãy nâng cấp trang bị hoặc hấp thụ 💎 Tinh Thể Năng Lượng trong Tổ Đội [H] rồi quay lại!</p>'
+                     }
+                     <div style="display:flex;gap:8px;margin-top:6px;">
+                       <button class="px-btn primary" data-btn="leave-battle">🚗 Quay Lại Cao Tốc</button>
+                     </div>
+                   </div>`
+                : `<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+                     <span style="font-size:11px;color:var(--muted);">⚡ Kỹ năng trong trận:</span>
+                     ${arena.heroes
+                       .map(
+                         (u) =>
+                           `<button class="px-btn primary" data-arena-skill="${u.heroId}" ${u.hp <= 0 || u.skillCooldownSec > 0 ? 'disabled' : ''}>
+                             ⚡ ${u.name} (${HERO_POSITION_LABELS[u.position].split(' ')[0]})
+                           </button>`,
+                       )
+                       .join('')}
+                   </div>`
+            }
+          </div>
+        </div>
+      </div>
+    `;
+    root.querySelectorAll('[data-btn="leave-battle"]').forEach((b) =>
+      b.addEventListener('click', cb.onLeaveBattleArena),
+    );
+    root.querySelectorAll('[data-arena-skill]').forEach((b) =>
+      b.addEventListener('click', () => cb.onTriggerBattleSkill(b.getAttribute('data-arena-skill')!)),
     );
   }
 }

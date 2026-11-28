@@ -131,6 +131,14 @@ export const ITEMS: Record<string, ItemDef> = {
     spriteId: 'item_mcore',
     description: 'Rơi từ quái vật và Boss. Dùng chế Lõi năng lượng & tiến hóa xe.',
   },
+  energy_crystal: {
+    id: 'energy_crystal',
+    name: 'Tinh Thể Năng Lượng',
+    category: 'monster_core',
+    stackLimit: 99,
+    spriteId: 'item_crystal',
+    description: 'Rơi khi hạ Zombie/Quái vật & hoàn thành Đổ Bộ Zombie. Cho Anh Hùng hấp thụ trong Tổ Đội [H] để tăng vĩnh viễn +4 Công & +16 HP!',
+  },
   chassis_blueprint: {
     id: 'chassis_blueprint',
     name: 'Bản Thiết Kế Khung Gầm',
