@@ -100,7 +100,7 @@ export function updateHighwayGeneration(state: GameState, events: SimEvent[]): v
 
     const spawnX = state.nextSpawnDistance;
 
-    if (roll < 0.38) {
+    if (roll < 0.4) {
       // Supply Chest on upper roadside shoulder (-1)
       const tier = pickChestTier(state);
       state.entities.push({
@@ -111,7 +111,7 @@ export function updateHighwayGeneration(state: GameState, events: SimEvent[]): v
         lane: -1,
         consumed: false,
       });
-    } else if (roll < 0.52) {
+    } else if (roll < 0.54) {
       // Roadside Abandoned Car Wreck for siphoning fuel directly!
       state.entities.push({
         id: state.nextEntityId++,
@@ -121,7 +121,7 @@ export function updateHighwayGeneration(state: GameState, events: SimEvent[]): v
         lane: -1,
         consumed: false,
       });
-    } else if (roll < 0.62) {
+    } else if (roll < 0.64) {
       // Roadside Power / Charging Station for recharging Energy (day & night!)
       state.entities.push({
         id: state.nextEntityId++,
@@ -131,7 +131,7 @@ export function updateHighwayGeneration(state: GameState, events: SimEvent[]): v
         lane: -1,
         consumed: false,
       });
-    } else if (roll < 0.86) {
+    } else if (roll < 0.93) {
       // Road Obstacle in one of 3 lanes
       const obstacles: ObstacleType[] = ['wreck', 'pothole', 'barricade'];
       const [r3, obsIdx] = randomInt(state.rngState, 0, obstacles.length - 1);
@@ -145,31 +145,50 @@ export function updateHighwayGeneration(state: GameState, events: SimEvent[]): v
         lane: laneNum as 0 | 1 | 2,
         consumed: false,
       });
-    } else if (roll < 0.93) {
-      // Multi-stage Mini-Map Dungeon (Combat / Horror / Puzzle / Scavenge)
-      const [r3, mmIdx] = randomInt(state.rngState, 0, MINI_MAP_IDS.length - 1);
-      state.rngState = r3;
-      state.entities.push({
-        id: state.nextEntityId++,
-        kind: 'minimap',
-        subType: MINI_MAP_IDS[mmIdx],
-        worldX: spawnX,
-        lane: -1,
-        consumed: false,
-      });
     } else {
-      // Road Encounter (SOS Hero Rescue / Trader / Gas Station / Rest Stop / etc.)
-      const validIds = ENCOUNTER_IDS.filter((id) => ENCOUNTERS[id].minDay <= state.clock.day);
-      const [r3, encIdx] = randomInt(state.rngState, 0, validIds.length - 1);
-      state.rngState = r3;
-      state.entities.push({
-        id: state.nextEntityId++,
-        kind: 'encounter',
-        subType: validIds[encIdx],
-        worldX: spawnX,
-        lane: -1,
-        consumed: false,
-      });
+      // Avoid back-to-back special events if an encounter or mini-map is already on the road
+      const hasActiveSpecial = state.entities.some(
+        (e) => !e.consumed && (e.kind === 'encounter' || e.kind === 'minimap'),
+      );
+      if (hasActiveSpecial) {
+        const obstacles: ObstacleType[] = ['wreck', 'pothole', 'barricade'];
+        const [r3, obsIdx] = randomInt(state.rngState, 0, obstacles.length - 1);
+        const [r4, laneNum] = randomInt(r3, 0, 2);
+        state.rngState = r4;
+        state.entities.push({
+          id: state.nextEntityId++,
+          kind: 'obstacle',
+          subType: obstacles[obsIdx],
+          worldX: spawnX,
+          lane: laneNum as 0 | 1 | 2,
+          consumed: false,
+        });
+      } else if (roll < 0.97) {
+        // Multi-stage Mini-Map Dungeon (4% chance)
+        const [r3, mmIdx] = randomInt(state.rngState, 0, MINI_MAP_IDS.length - 1);
+        state.rngState = r3;
+        state.entities.push({
+          id: state.nextEntityId++,
+          kind: 'minimap',
+          subType: MINI_MAP_IDS[mmIdx],
+          worldX: spawnX,
+          lane: -1,
+          consumed: false,
+        });
+      } else {
+        // Road Encounter / Kỳ Ngộ (3% chance — rare & spaced out)
+        const validIds = ENCOUNTER_IDS.filter((id) => ENCOUNTERS[id].minDay <= state.clock.day);
+        const [r3, encIdx] = randomInt(state.rngState, 0, validIds.length - 1);
+        state.rngState = r3;
+        state.entities.push({
+          id: state.nextEntityId++,
+          kind: 'encounter',
+          subType: validIds[encIdx],
+          worldX: spawnX,
+          lane: -1,
+          consumed: false,
+        });
+      }
     }
 
     state.nextSpawnDistance += step;

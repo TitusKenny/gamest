@@ -17,7 +17,7 @@ export function craftRecipe(
   if (state.vehicle.chassisLevel < recipe.requiredChassisLevel) {
     return {
       ok: false,
-      message: `Cần Khung Gầm Cấp ${recipe.requiredChassisLevel} để chế tạo.`,
+      message: `Cần Tiến Hóa Xe (Khung Gầm) lên Cấp ${recipe.requiredChassisLevel} trong Xưởng Độ Xe [U].`,
     };
   }
 
@@ -53,7 +53,7 @@ export function upgradeVehiclePart(
   if (currentLevel >= chassis.maxPartLevelAllowed) {
     return {
       ok: false,
-      message: `${chassis.name} chỉ hỗ trợ tối đa linh kiện Bậc ${chassis.maxPartLevelAllowed}. Hãy tiến hóa khung gầm!`,
+      message: `${chassis.name} (Cấp ${chassis.level}) chỉ lắp được linh kiện tối đa Lv.${chassis.maxPartLevelAllowed}. Hãy bấm "Tiến Hóa Xe" lên Cấp ${chassis.level + 1} ở khung trên!`,
     };
   }
 

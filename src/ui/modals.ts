@@ -602,7 +602,7 @@ export function renderModal(
                       <div>
                         <h4>${recipe.name} (x${recipe.outputQty})</h4>
                         <p>Cần: ${formatCost(recipe.ingredients, discount, state)}</p>
-                        ${!meetsChassis ? `<p style="color:var(--danger)">Yêu cầu Khung Gầm Cấp ${recipe.requiredChassisLevel}</p>` : ''}
+                        ${!meetsChassis ? `<p style="color:var(--danger)">🔒 Yêu cầu Tiến Hóa Xe (Khung Gầm) lên Cấp ${recipe.requiredChassisLevel} (${CHASSIS_TIERS[recipe.requiredChassisLevel as 1 | 2 | 3 | 4 | 5 | 6]?.shortName ?? ''}) trong Xưởng [U]</p>` : ''}
                       </div>
                       <button class="px-btn ${canCraft ? 'primary' : ''}" data-craft="${recipe.id}" ${canCraft ? '' : 'disabled'}>Chế Tạo</button>
                     </div>
@@ -643,7 +643,10 @@ export function renderModal(
           <div class="modal-body">
             ${
               evo
-                ? `<div class="card-item" style="margin-bottom:10px;border-color:var(--border-hi)">
+                ? `<div class="card-item" style="margin-bottom:10px;border-color:${evo.canEvolve ? 'var(--ok)' : 'var(--border-hi)'}">
+                     <div style="font-size:11px;color:var(--energy);font-weight:700;margin-bottom:4px;">
+                       🚗 TIẾN HÓA XE (KHUNG GẦM) — Nâng cấp thân xe để mở trần linh kiện Lv.${evo.nextChassis.maxPartLevelAllowed}, thêm ghế & kho đồ
+                     </div>
                      <div class="evo-preview-row">
                        <div class="evo-visuals">
                          <canvas class="px-preview" data-chassis-preview="${chassis.level}" style="width:116px;height:56px;"></canvas>
@@ -653,15 +656,18 @@ export function renderModal(
                        <div style="flex:1;min-width:190px;">
                          <h4>Cấp ${evo.nextChassis.level}: ${evo.nextChassis.name}</h4>
                          <div class="stat-chips">
+                           <span class="stat-chip">🔧 Trần linh kiện Lv.${evo.nextChassis.maxPartLevelAllowed}</span>
                            <span class="stat-chip">🪑 ${evo.nextChassis.seatCapacity} ghế</span>
                            <span class="stat-chip">🎒 ${evo.nextChassis.baseCargoSlots} ô</span>
                            <span class="stat-chip">🛡 ${evo.nextChassis.baseMaxDurability}</span>
-                           <span class="stat-chip">🔧 ${evo.totalParts}/${evo.nextChassis.minTotalPartLevels}</span>
                          </div>
-                         <p style="margin-top:4px;">${formatCost(evo.nextChassis.evolutionCost ?? [], evo.discount, state)}</p>
+                         <p style="margin-top:4px;">
+                           <b>Điều kiện 1 (Độ xe):</b> <span style="color:${evo.meetsParts ? '#7ae59b' : '#ff8a96'}">Tổng bậc linh kiện ${evo.totalParts}/${evo.nextChassis.minTotalPartLevels}${evo.meetsParts ? ' ✓' : ' (hãy nâng các linh kiện bên dưới)'}</span>
+                         </p>
+                         <p style="margin-top:2px;"><b>Điều kiện 2 (Nguyên liệu):</b> ${formatCost(evo.nextChassis.evolutionCost ?? [], evo.discount, state)}</p>
                        </div>
-                       <button class="px-btn ${evo.canEvolve ? 'primary' : ''}" data-btn="evolve" ${evo.canEvolve ? '' : 'disabled'}>
-                         🚀 Tiến Hóa
+                       <button class="px-btn ${evo.canEvolve ? 'primary ready-glow' : ''}" data-btn="evolve" ${evo.canEvolve ? '' : 'disabled'}>
+                         🚀 Tiến Hóa Xe
                        </button>
                      </div>
                    </div>`
@@ -673,7 +679,7 @@ export function renderModal(
                          <div class="stat-chips">
                            <span class="stat-chip">🪑 8 ghế</span>
                            <span class="stat-chip">🔫 Tháp pháo đôi</span>
-                           <span class="stat-chip">🎒 30+ ô</span>
+                           <span class="stat-chip">🎒 42+ ô</span>
                          </div>
                        </div>
                      </div>
@@ -698,7 +704,11 @@ export function renderModal(
                           ? `<p style="color:#d6dce8">${p.nextTier.label} · ${formatCost(p.nextTier.cost, p.discount, state)}</p>`
                           : `<p style="color:var(--ok)">Đã đạt cấp tối đa</p>`
                       }
-                      ${p.lockedByChassis ? `<p style="color:var(--danger)">Cần tiến hóa khung gầm</p>` : ''}
+                      ${
+                        p.lockedByChassis
+                          ? `<p style="color:var(--danger)">🔒 Đạt trần xe Cấp ${chassis.level} (tối đa Lv.${chassis.maxPartLevelAllowed}) — Bấm "🚀 Tiến Hóa Xe" lên Cấp ${chassis.level + 1} ở khung trên!</p>`
+                          : ''
+                      }
                       <button class="px-btn ${p.canUpgrade ? 'primary' : ''}" data-part="${p.key}" ${p.canUpgrade ? '' : 'disabled'}>
                         ${p.isMax ? 'MAX' : `Nâng Lv.${p.currentLevel + 1}`}
                       </button>

@@ -75,10 +75,10 @@ export function rollGearForChest(
   tier: ChestTier,
 ): [number, GearDef | null] {
   const dropChance: Record<ChestTier, number> = {
-    wood: 0.45,
-    iron: 0.65,
-    silver: 0.85,
-    gold: 1.0,
+    wood: 0.1,
+    iron: 0.22,
+    silver: 0.4,
+    gold: 0.7,
   };
   const [r1, roll] = nextRandom(rngState);
   if (roll > dropChance[tier]) return [r1, null];
@@ -86,13 +86,13 @@ export function rollGearForChest(
   const [r2, rRarity] = nextRandom(r1);
   let rarity: GearRarity = 'common';
   if (tier === 'gold') {
-    rarity = rRarity < 0.45 ? 'legendary' : 'epic';
+    rarity = rRarity < 0.3 ? 'legendary' : rRarity < 0.85 ? 'epic' : 'rare';
   } else if (tier === 'silver') {
-    rarity = rRarity < 0.15 ? 'legendary' : rRarity < 0.65 ? 'epic' : 'rare';
+    rarity = rRarity < 0.08 ? 'legendary' : rRarity < 0.48 ? 'epic' : 'rare';
   } else if (tier === 'iron') {
-    rarity = rRarity < 0.2 ? 'epic' : rRarity < 0.75 ? 'rare' : 'common';
+    rarity = rRarity < 0.12 ? 'epic' : rRarity < 0.6 ? 'rare' : 'common';
   } else {
-    rarity = rRarity < 0.25 ? 'rare' : 'common';
+    rarity = rRarity < 0.15 ? 'rare' : 'common';
   }
 
   const pool = GEAR_BY_RARITY[rarity];
