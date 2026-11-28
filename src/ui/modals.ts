@@ -8,6 +8,7 @@ import {
   type GearDef,
 } from '../data/equipment';
 import { HERO_TEMPLATES } from '../data/heroes';
+import { INTRO_STORY_SLIDES } from '../data/introStory';
 import { ITEMS } from '../data/items';
 import { MINI_MAP_RARITIES, MINI_MAPS } from '../data/miniMaps';
 import { getMissingMissionItemIds } from '../data/missions';
@@ -64,8 +65,16 @@ function formatPartBonusChips(tier: VehiclePartTierDef | null): string {
 export interface ModalCallbacks {
   hasSave: boolean;
   graphicsQuality: GraphicsQuality;
+  bgmMuted: boolean;
+  introSlideIndex: number;
   onSetGraphics: (q: GraphicsQuality) => void;
+  onToggleMute: () => void;
+  onOpenStory: () => void;
+  onIntroPrev: () => void;
+  onIntroNext: () => void;
+  onIntroFinish: () => void;
   onStartNew: () => void;
+  onStartNewWithIntro: () => void;
   onContinueSave: () => void;
   onCloseModal: () => void;
   onUseItem: (itemId: string) => void;
@@ -107,16 +116,74 @@ export function renderModal(
   activeTab: ActiveModalTab,
   cb: ModalCallbacks,
 ): void {
+  // 0. Opening Story Cutscene Modal (can open from Title or Start New)
+  if (activeTab === 'intro') {
+    const idx = Math.max(0, Math.min(INTRO_STORY_SLIDES.length - 1, cb.introSlideIndex));
+    const slide = INTRO_STORY_SLIDES[idx];
+    const isFirst = idx === 0;
+    const isLast = idx === INTRO_STORY_SLIDES.length - 1;
+    const dots = INTRO_STORY_SLIDES.map(
+      (_, i) =>
+        `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${i === idx ? slide.accentColor : '#3a4258'};margin:0 3px;"></span>`,
+    ).join('');
+
+    root.innerHTML = `
+      <div class="modal-backdrop">
+        <div class="modal-card" style="max-width:600px;border-color:${slide.accentColor};">
+          <div class="modal-header" style="color:${slide.accentColor};">
+            <span>📖 CỐT TRUYỆN MỞ ĐẦU · ${slide.chapter}</span>
+            <div style="display:flex;gap:6px;">
+              <button class="px-btn" data-btn="toggle-mute">${cb.bgmMuted ? '🔇 Tắt Nhạc' : '🔊 Nhạc Nền'}</button>
+              <button class="px-btn" data-btn="intro-skip">⏭ Bỏ Qua</button>
+            </div>
+          </div>
+          <div class="modal-body" style="display:flex;flex-direction:column;gap:10px;">
+            <div style="display:flex;align-items:center;gap:12px;padding:10px 12px;background:#101420;border:2px solid ${slide.accentColor};">
+              <div style="font-size:36px;line-height:1;">${slide.icon}</div>
+              <div>
+                <div style="font-size:10.5px;color:var(--muted);letter-spacing:0.6px;">${slide.chapter}</div>
+                <h3 style="margin:2px 0 0;color:${slide.accentColor};font-size:16px;">${slide.title}</h3>
+              </div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:8px;font-size:13px;line-height:1.6;color:var(--text);padding:4px 2px;">
+              ${slide.paragraphs.map((p) => `<p style="margin:0;">${p}</p>`).join('')}
+            </div>
+            <div class="card-item" style="border-color:${slide.accentColor};background:#121826;padding:8px 10px;">
+              <span style="font-size:12px;color:#ffe5a3;">${slide.highlightTip}</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px;gap:8px;">
+              <button class="px-btn" data-btn="intro-prev" ${isFirst ? 'disabled' : ''}>⬅ Chương Trước</button>
+              <div>${dots}</div>
+              ${
+                isLast
+                  ? `<button class="px-btn primary ready-glow" data-btn="intro-finish">🚀 Khởi Hành Sinh Tồn!</button>`
+                  : `<button class="px-btn primary" data-btn="intro-next">Tiếp Theo ➡</button>`
+              }
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+    root.querySelector('[data-btn="toggle-mute"]')?.addEventListener('click', cb.onToggleMute);
+    root.querySelector('[data-btn="intro-prev"]')?.addEventListener('click', cb.onIntroPrev);
+    root.querySelector('[data-btn="intro-next"]')?.addEventListener('click', cb.onIntroNext);
+    root.querySelector('[data-btn="intro-finish"]')?.addEventListener('click', cb.onIntroFinish);
+    root.querySelector('[data-btn="intro-skip"]')?.addEventListener('click', cb.onIntroFinish);
+    return;
+  }
+
   // 1. Title Screen
   if (state.mode === 'title') {
     root.innerHTML = `
       <div class="modal-backdrop">
         <div class="modal-card title-screen">
           <h1>TOÀN DÂN SINH TỒN TRÊN ĐƯỜNG CAO TỐC</h1>
-          <div class="subtitle">Game Web Pixel-Art · Độ Linh Kiện & Tiến Hóa 6 Cấp Tới Pháo Đài Di Động · Hợp Tổ Đội Anh Hùng</div>
+          <div class="subtitle">Năm 2039 · Màn Sương Dị Biến cuốn nhân loại vào Cao Tốc Vô Tận · Độ Xe 6 Cấp & Hợp Tổ Đội Anh Hùng</div>
           <div class="title-actions">
             ${cb.hasSave ? `<button class="px-btn primary" data-btn="continue">▶ Tiếp Tục Hành Trình</button>` : ''}
-            <button class="px-btn ${cb.hasSave ? '' : 'primary'}" data-btn="new">🚗 Bắt Đầu Sinh Tồn Mới</button>
+            <button class="px-btn ${cb.hasSave ? '' : 'primary'}" data-btn="new-intro">🚗 Bắt Đầu Sinh Tồn Mới</button>
+            <button class="px-btn" data-btn="open-story">📖 Xem Cốt Truyện</button>
+            <button class="px-btn" data-btn="toggle-mute">${cb.bgmMuted ? '🔇 Nhạc: Tắt' : '🔊 Nhạc: Bật'}</button>
           </div>
           <div style="display:flex;justify-content:center;gap:6px;align-items:center;margin:8px 0;">
             <span style="font-size:11px;color:var(--muted)">🎨 Chế độ đồ họa:</span>
@@ -129,14 +196,16 @@ export function renderModal(
           </div>
           <div class="controls-hint">
             <b>Điều khiển:</b> <b>Xe tự động chạy khi còn xăng</b> · [W/S] hoặc [↑/↓] Chuyển làn né vật cản · [D/→] Tăng tốc · [A/←/Space] Phanh ·
-            <b>Rương & Trạm Xăng/Sạc tự động nhận · Map nhỏ & Sự kiện tự hiện lựa chọn</b> ·
-            [1–8] Kỹ Năng Đội · [I] Kho · [U] Độ Xe · [H] Tổ Đội · [G] Máy Phát · [K] Khiên · [J] Nhật Ký.
+            <b>Mỗi 1.5km chọn Ngã Rẽ · Mỗi 3km gặp Bản Đồ Lớn (6 phẩm chất tới Truyền Thuyết)</b> ·
+            <b>Khi Siêu Thiên Tai không thể rời xe lục soát</b> · [1–8] Kỹ Năng · [I] Kho · [U] Độ Xe · [H] Tổ Đội · [G] Máy Phát · [K] Khiên.
           </div>
         </div>
       </div>
     `;
-    root.querySelector('[data-btn="new"]')?.addEventListener('click', cb.onStartNew);
+    root.querySelector('[data-btn="new-intro"]')?.addEventListener('click', cb.onStartNewWithIntro);
     root.querySelector('[data-btn="continue"]')?.addEventListener('click', cb.onContinueSave);
+    root.querySelector('[data-btn="open-story"]')?.addEventListener('click', cb.onOpenStory);
+    root.querySelector('[data-btn="toggle-mute"]')?.addEventListener('click', cb.onToggleMute);
     root.querySelectorAll('[data-gfx]').forEach((b) =>
       b.addEventListener('click', () => cb.onSetGraphics(b.getAttribute('data-gfx') as GraphicsQuality)),
     );

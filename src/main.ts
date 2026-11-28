@@ -1,4 +1,6 @@
+import { RetroBgm } from './audio/bgm';
 import { RetroSfx } from './audio/sfx';
+import { INTRO_STORY_SLIDES } from './data/introStory';
 import { getMissionQuickAction } from './data/missions';
 import {
   loadGraphicsQuality,
@@ -28,6 +30,7 @@ canvas.height = VIRTUAL_HEIGHT;
 let graphicsQuality: GraphicsQuality = loadGraphicsQuality();
 const renderer = new GameRenderer(graphicsQuality);
 const sfx = new RetroSfx();
+const bgm = new RetroBgm();
 const saveRepo = new SaveRepository();
 
 function applyGraphicsQuality(q: GraphicsQuality): void {
@@ -39,11 +42,33 @@ function applyGraphicsQuality(q: GraphicsQuality): void {
 
 let state: GameState = createNewGame(Date.now(), false);
 let activeModal: ActiveModalTab = 'none';
+let introSlideIndex = 0;
+let introStartsNewGame = false;
 let selectedHeroId: string | null = null;
 let toastText = '';
 let toastTimerSec = 0;
 let autoSaveTimer = 0;
 let uiSyncTimer = 0;
+
+function syncBgmMood(): void {
+  if (state.mode === 'title' || activeModal === 'intro') {
+    bgm.setMood('story');
+    return;
+  }
+  const hasBoss = state.monsters.some((m) => m.isBoss && m.hp > 0);
+  const hasDisaster = state.weather.activeDisaster !== 'none';
+  bgm.setMood(hasBoss || hasDisaster ? 'boss' : 'highway');
+}
+
+function toggleAllAudio(): void {
+  const muted = sfx.toggleMute();
+  bgm.setMuted(muted);
+  if (!muted) {
+    bgm.start();
+    syncBgmMood();
+  }
+  syncUi();
+}
 
 function showToast(msg: string, durationSec = 3.5): void {
   toastText = msg;
@@ -99,10 +124,7 @@ function getHudCallbacks() {
       dispatchAction(state, { type: 'TOGGLE_CLIMATE_SHIELD' });
       syncUi();
     },
-    onToggleMute: () => {
-      sfx.toggleMute();
-      syncUi();
-    },
+    onToggleMute: toggleAllAudio,
     onInteract: () => {
       pendingEdge.interact = true;
     },
@@ -120,10 +142,49 @@ function syncUi(): void {
   renderModal(modalRoot, state, activeModal, {
     hasSave: saveRepo.hasSave(),
     graphicsQuality,
+    bgmMuted: sfx.muted,
+    introSlideIndex,
     onSetGraphics: applyGraphicsQuality,
+    onToggleMute: toggleAllAudio,
+    onOpenStory: () => {
+      introSlideIndex = 0;
+      introStartsNewGame = false;
+      activeModal = 'intro';
+      bgm.start('story');
+      syncUi();
+    },
+    onIntroPrev: () => {
+      introSlideIndex = Math.max(0, introSlideIndex - 1);
+      syncUi();
+    },
+    onIntroNext: () => {
+      introSlideIndex = Math.min(INTRO_STORY_SLIDES.length - 1, introSlideIndex + 1);
+      sfx.playUpgrade();
+      syncUi();
+    },
+    onIntroFinish: () => {
+      activeModal = 'none';
+      if (introStartsNewGame) {
+        introStartsNewGame = false;
+        saveRepo.clear();
+        state = createNewGame(Date.now(), true);
+        selectedHeroId = null;
+        saveRepo.save(state);
+        bgm.start('highway');
+      }
+      syncBgmMood();
+      syncUi();
+    },
     selectedHeroId,
     onSelectHero: (heroId) => {
       selectedHeroId = heroId;
+      syncUi();
+    },
+    onStartNewWithIntro: () => {
+      introSlideIndex = 0;
+      introStartsNewGame = true;
+      activeModal = 'intro';
+      bgm.start('story');
       syncUi();
     },
     onStartNew: () => {
@@ -132,6 +193,8 @@ function syncUi(): void {
       activeModal = 'none';
       selectedHeroId = null;
       saveRepo.save(state);
+      bgm.start('highway');
+      syncBgmMood();
       syncUi();
     },
     onContinueSave: () => {
@@ -143,6 +206,8 @@ function syncUi(): void {
       } else {
         state = createNewGame(Date.now(), true);
       }
+      bgm.start('highway');
+      syncBgmMood();
       syncUi();
     },
     onCloseModal: () => {
@@ -510,6 +575,7 @@ function frame(now: number): void {
   uiSyncTimer += rawDt;
   if (uiSyncTimer >= 0.15 && state.mode === 'driving') {
     uiSyncTimer = 0;
+    syncBgmMood();
     renderHud(hudRoot, state, sfx.muted, getHudCallbacks());
   }
 

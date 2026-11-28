@@ -2,7 +2,7 @@ import { GRAPHICS_PRESETS, type GraphicsQuality } from '../render/graphicsConfig
 import { getActiveBoss, getHudViewModel } from '../sim/selectors';
 import type { GameState } from '../sim/types';
 
-export type ActiveModalTab = 'none' | 'inventory' | 'garage' | 'squad' | 'log' | 'pause';
+export type ActiveModalTab = 'none' | 'intro' | 'inventory' | 'garage' | 'squad' | 'log' | 'pause';
 
 export interface HudCallbacks {
   graphicsQuality: GraphicsQuality;
