@@ -38,9 +38,9 @@ function pickChestTier(state: GameState): ChestTier {
   const [nextRng, r] = nextRandom(state.rngState);
   state.rngState = nextRng;
 
-  const goldThreshold = 0.025 + rareBonus * 0.08 + dayFactor * 0.14;
-  const silverThreshold = goldThreshold + 0.1 + rareBonus * 0.15 + dayFactor * 0.24;
-  const ironThreshold = silverThreshold + 0.28;
+  const goldThreshold = 0.01 + rareBonus * 0.04 + dayFactor * 0.08;
+  const silverThreshold = goldThreshold + 0.05 + rareBonus * 0.09 + dayFactor * 0.14;
+  const ironThreshold = silverThreshold + 0.2;
 
   if (r < goldThreshold) return 'gold';
   if (r < silverThreshold) return 'silver';
@@ -92,16 +92,16 @@ export function spawnMonsterWave(state: GameState, count: number, events: SimEve
 export function updateHighwayGeneration(state: GameState, events: SimEvent[]): void {
   const horizon = state.distanceMeters + SPAWN_AHEAD_METERS;
 
-  // Periodic roadside chests (scarcer!), obstacles, and rare encounters
+  // Periodic roadside chests (very scarce!), obstacles, and rare encounters
   while (state.nextSpawnDistance < horizon) {
-    const [r1, step] = randomInt(state.rngState, 75, 125);
+    const [r1, step] = randomInt(state.rngState, 85, 140);
     const [r2, roll] = nextRandom(r1);
     state.rngState = r2;
 
     const spawnX = state.nextSpawnDistance;
 
-    if (roll < 0.22) {
-      // Supply Chest on upper roadside shoulder (-1) — scarcer for real survival tension!
+    if (roll < 0.14) {
+      // Supply Chest on upper roadside shoulder (-1) — scarce for real survival tension!
       const tier = pickChestTier(state);
       state.entities.push({
         id: state.nextEntityId++,
@@ -111,7 +111,7 @@ export function updateHighwayGeneration(state: GameState, events: SimEvent[]): v
         lane: -1,
         consumed: false,
       });
-    } else if (roll < 0.36) {
+    } else if (roll < 0.27) {
       // Roadside Abandoned Car Wreck for siphoning fuel directly
       state.entities.push({
         id: state.nextEntityId++,
@@ -121,7 +121,7 @@ export function updateHighwayGeneration(state: GameState, events: SimEvent[]): v
         lane: -1,
         consumed: false,
       });
-    } else if (roll < 0.46) {
+    } else if (roll < 0.36) {
       // Roadside Power / Charging Station for recharging Energy
       state.entities.push({
         id: state.nextEntityId++,

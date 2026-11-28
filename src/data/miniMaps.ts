@@ -122,36 +122,36 @@ export function getMiniMapRarityWeights(
   tier: ZoneDifficultyTier | null,
   baseDifficulty: number,
 ): Record<MiniMapRarity, number> {
-  // Base decreasing probabilities; harder route choices strongly shift odds toward Epic / Legendary / Mythic!
-  const diffShift = Math.min(12, baseDifficulty * 1.5);
+  // Base strictly decreasing probabilities (Truyền Thuyết = 0.5% base); harder routes boost high-tier odds
+  const diffShift = Math.min(8, baseDifficulty * 1.0);
   if (tier === 'hard') {
     return {
-      common: Math.max(6, 12 - diffShift * 0.4),
-      rare: 22,
-      super_rare: 24,
-      epic: 22 + diffShift * 0.2,
-      legendary: 14 + diffShift * 0.15,
-      mythic: 6 + diffShift * 0.1,
+      common: Math.max(14, 24 - diffShift * 0.5),
+      rare: 26,
+      super_rare: 21,
+      epic: 16 + diffShift * 0.2,
+      legendary: 9.5 + diffShift * 0.12,
+      mythic: 3.5 + diffShift * 0.06,
     };
   }
   if (tier === 'medium') {
     return {
-      common: Math.max(16, 28 - diffShift * 0.5),
-      rare: 30,
-      super_rare: 21,
-      epic: 12.5 + diffShift * 0.25,
-      legendary: 6.5 + diffShift * 0.15,
-      mythic: 2.0 + diffShift * 0.08,
+      common: Math.max(28, 40 - diffShift * 0.5),
+      rare: 28,
+      super_rare: 16.5 + diffShift * 0.15,
+      epic: 9.5 + diffShift * 0.15,
+      legendary: 4.5 + diffShift * 0.1,
+      mythic: 1.5 + diffShift * 0.04,
     };
   }
-  // Default highway or Easy route: strictly decreasing from Thường -> Truyền Thuyết
+  // Default highway or Easy route: Thường 56%, Hiếm 24%, Siêu Hiếm 11.5%, Sử Thi 5.5%, Huyền Thoại 2.5%, Truyền Thuyết 0.5%
   return {
-    common: Math.max(34, 48 - diffShift * 0.6),
-    rare: 26,
-    super_rare: 14 + diffShift * 0.25,
-    epic: 7.5 + diffShift * 0.2,
-    legendary: 3.5 + diffShift * 0.1,
-    mythic: 1.0 + diffShift * 0.05,
+    common: Math.max(44, 56 - diffShift * 0.6),
+    rare: 24,
+    super_rare: 11.5 + diffShift * 0.2,
+    epic: 5.5 + diffShift * 0.15,
+    legendary: 2.5 + diffShift * 0.08,
+    mythic: 0.5 + diffShift * 0.03,
   };
 }
 

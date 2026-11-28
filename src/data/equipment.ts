@@ -75,10 +75,10 @@ export function rollGearForChest(
   tier: ChestTier,
 ): [number, GearDef | null] {
   const dropChance: Record<ChestTier, number> = {
-    wood: 0.1,
-    iron: 0.22,
-    silver: 0.4,
-    gold: 0.7,
+    wood: 0.06,
+    iron: 0.14,
+    silver: 0.28,
+    gold: 0.55,
   };
   const [r1, roll] = nextRandom(rngState);
   if (roll > dropChance[tier]) return [r1, null];
